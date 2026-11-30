@@ -223,3 +223,22 @@ jobs:
             ovsx publish --trusted-publishing --skip-duplicate --packagePath ${platformVsix}
           done
           ovsx publish --trusted-publishing --skip-duplicate  --packagePath vscode-xml/vscode-xml-${{ env.EXT_VERSION }}-${GITHUB_RUN_NUMBER}.vsix
+
+  post-release-bump:
+    if: ${{ inputs.publishToMarketPlace == 'true' && inputs.publishToOVSX == 'true' }}
+    runs-on: ubuntu-latest
+    needs: release-job
+    steps:
+      - name: Check out vscode-xml
+        uses: actions/checkout@v7
+      - name: Set Up NodeJS
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Upversion for Development
+        run: |
+          tag=`npm version --no-git-tag-version minor`
+          git config --global user.email "vscode-xml-bot@users.noreply.github.com"
+          git config --global user.name "vscode-xml-bot"
+          git commit -am "Upversion to ${tag#v}"
+          git push origin
