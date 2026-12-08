@@ -17,15 +17,15 @@ gulp.task('build_server_with_binary', function (done) {
   cp.execSync(mvnw() + " clean verify -DskipTests -Dnative", { cwd: server_dir, stdio: [0, 1, 2] });
   gulp.src([server_dir + '/org.eclipse.lemminx/target/org.eclipse.lemminx-uber.jar', server_dir + '/org.eclipse.lemminx/target/lemminx-*'], { encoding: false })
     .pipe(gulp.dest('./server'))
-    .on('end', function () {
-      glob.Glob('./server/lemminx-*.txt', (_er, txtfiles) => {
+    .on('end', async function () {
+      const txtfiles = await glob.glob('./server/lemminx-*.txt');
+      if (txtfiles.length) {
         fse.removeSync(txtfiles[0]);
-        glob.Glob('./server/lemminx-*-*', (_err, binfiles) => {
-          fse.moveSync(binfiles[0], './server/lemminx-' + (isWin() ? 'win32.exe' : (isMac() ? 'osx-x86_64' : 'linux')), { overwrite: true });
-        });
-      });
+      }
+      const binfiles = await glob.glob('./server/lemminx-*-*');
+      fse.moveSync(binfiles[0], './server/lemminx-' + (isWin() ? 'win32.exe' : (isMac() ? 'osx-x86_64' : 'linux')), { overwrite: true });
+      done();
     });
-  done();
 });
 
 gulp.task('prepare_pre_release', function (done) {

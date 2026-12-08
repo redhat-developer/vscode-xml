@@ -1,4 +1,5 @@
 import * as path from "path";
+import * as os from "os";
 import { TextDocument, Uri, workspace, WorkspaceFolder } from "vscode";
 
 /**
@@ -52,4 +53,20 @@ export function getRelativePath(startPath: string, destinationPath: string): str
 export function getDirectoryPath(filePath: string): string {
   return path.dirname(filePath);
 
+}
+
+/**
+ * Enforces `/` as the path separator
+ *
+ * Glob expects `/` as the path separator, even on Windows,
+ * and treats `\` as an escape sequence.
+ *
+ * @param unsanitizedPath the unsanitized path
+ * @returns the path, with the separators as `/`
+ */
+export function enforceUnixPathSep(unsanitizedPath: string): string {
+  if (os.platform() !== 'win32') {
+    return unsanitizedPath;
+  }
+  return unsanitizedPath.replace(/\\/g, '/');
 }

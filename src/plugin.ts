@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as ClientCommandConstants from './commands/clientCommandConstants';
 import * as glob from 'glob';
+import { enforceUnixPathSep } from './utils/fileUtils';
 
 let existingExtensions: Array<string>;
 
@@ -27,14 +28,14 @@ export function collectXmlJavaExtensions(extensions: readonly vscode.Extension<a
 				const xmlJavaExtensions = contributesSection['xml.javaExtensions'];
 				if (Array.isArray(xmlJavaExtensions) && xmlJavaExtensions.length) {
 					for (const xmLJavaExtensionPath of xmlJavaExtensions) {
-						result.push(...glob.sync(path.resolve(extension.extensionPath, xmLJavaExtensionPath)));
+						result.push(...glob.sync(enforceUnixPathSep(path.resolve(extension.extensionPath, xmLJavaExtensionPath))));
 					}
 				}
 			}
 		}
 	}
 	for (const extension of jars) {
-		result.push(...glob.sync(expandHome(extension)));
+		result.push(...glob.sync(enforceUnixPathSep(expandHome(extension))));
 	}
 	// Make a copy of extensions:
 	existingExtensions = result.slice();
