@@ -4,8 +4,9 @@ import { CloseAction, CloseHandlerResult, ErrorAction, ErrorHandler, ErrorHandle
 import * as ClientCommandConstants from "../commands/clientCommandConstants";
 import { HEAP_DUMP_LOCATION } from "../server/java/jvmArguments";
 import * as Telemetry from "../telemetry";
-import * as glob from "glob";
+import { globSync } from "glob";
 import { totalmem } from "os";
+import { enforceUnixPathSep } from "../utils/fileUtils";
 
 /**
  * An error handler that restarts the language server,
@@ -42,8 +43,8 @@ export class ClientErrorHandler implements ErrorHandler {
 
   doClosed(): CloseAction {
     this.restarts.push(Date.now());
-    const heapProfileGlob = new glob.GlobSync(`${this.heapDumpFolder}/java_*.hprof`);
-    if (heapProfileGlob.found.length) {
+    const heapProfileGlobRes = globSync(`${enforceUnixPathSep(this.heapDumpFolder)}/java_*.hprof`);
+    if (heapProfileGlobRes.length) {
       // Only clean heap dumps that are generated in the default location.
       // The default location is the extension global storage
       // This means that if users change the folder where the heap dumps are placed,
@@ -75,8 +76,8 @@ export class ClientErrorHandler implements ErrorHandler {
  * @returns when the heap dumps have been deleted
  */
 export async function cleanUpHeapDumps(context: ExtensionContext): Promise<void> {
-  const heapProfileGlob = new glob.GlobSync(`${context.globalStorageUri.fsPath}/java_*.hprof`);
-  for (const heapProfile of heapProfileGlob.found) {
+  const heapProfileGlobRes = globSync(`${enforceUnixPathSep(context.globalStorageUri.fsPath)}/java_*.hprof`);
+  for (const heapProfile of heapProfileGlobRes) {
     await fs.remove(heapProfile);
   }
 }
