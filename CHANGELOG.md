@@ -1,5 +1,22 @@
 # Change Log
 
+## [0.31.0](https://github.com/redhat-developer/vscode-xml/milestone/46?closed=1) (December 10, 2026)
+
+### Enhancements
+
+ * Support more references in XSD files. See [lemminx#1945](https://github.com/eclipse-lemminx/lemminx/pull/1945).
+
+### Bug Fixes
+
+ * Fix completion not working correctly after VS Code workspace startup. See [lemminx#1951](https://github.com/eclipse-lemminx/lemminx/issues/1951).
+ * Fix linked editing range for self-closing tags. See [lemminx#1949](https://github.com/eclipse-lemminx/lemminx/pull/1949).
+ * Include the XSLT schemas in the native image. See [lemminx#1946](https://github.com/eclipse-lemminx/lemminx/pull/1946).
+ * Fix message formatter loop on wildcard lists. See [lemminx#1944](https://github.com/eclipse-lemminx/lemminx/pull/1944).
+
+### Build
+
+ * Automate post-release version bump. See [#1202](https://github.com/redhat-developer/vscode-xml/issues/1202).
+
 ## [0.30.0](https://github.com/redhat-developer/vscode-xml/milestone/45?closed=1) (November 30, 2026)
 
 ### Enhancements
