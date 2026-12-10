@@ -748,6 +748,45 @@ becomes
   />
 ```
 
+### xml.format.closingBracketIndentSize
+
+Use to configure the indentation level of the closing bracket (`>` or `/>`) when it is placed on a new line.
+
+The value specifies the number of additional indentation levels for the closing bracket.
+
+If this setting is not specified, the closing bracket indentation follows the existing formatting behavior.
+
+This setting only takes effect when [xml.format.closingBracketNewLine](#xmlformatclosingbracketnewline) is enabled.
+
+For example, with an indentation size of two spaces:
+
+`xml.format.closingBracketIndentSize = 0`
+
+```xml
+<robot
+  attribute1="value1"
+  attribute2="value2"
+>
+```
+
+`xml.format.closingBracketIndentSize = 1`
+
+```xml
+<robot
+  attribute1="value1"
+  attribute2="value2"
+  >
+```
+
+`xml.format.closingBracketIndentSize = 2`
+
+```xml
+<robot
+  attribute1="value1"
+  attribute2="value2"
+    >
+```
+
 ### xml.format.preserveSpace
 
 Element names for which spaces will be preserved. Defaults is the following array:
