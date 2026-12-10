@@ -883,6 +883,28 @@
           "markdownDescription": "Enable/disable schema based validation. Default is `always`. Ignored if `#xml.validation.enabled#` is set to `false`. See [here](command:xml.open.docs?%5B%7B%22page%22%3A%22Validation%22%2C%22section%22%3A%22xmlvalidationschemaenabled%22%7D%5D) for more information.",
           "scope": "language-overridable"
         },
+        "xml.validation.schema.version": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "1.0",
+            "1.1"
+          ],
+          "markdownEnumDescriptions": [
+            "Use XML Schema 1.1 for the XML Schemas whose root element declares `vc:minVersion=\"1.1\"`, and XML Schema 1.0 for the others.",
+            "Always use XML Schema 1.0.",
+            "Always use XML Schema 1.1."
+          ],
+          "markdownDescription": "The version of XML Schema used to process the XML Schemas. Default is `auto`. See [here](command:xml.open.docs?%5B%7B%22page%22%3A%22XMLSchema11%22%2C%22section%22%3A%22xmlvalidationschemaversion%22%7D%5D) for more information.",
+          "scope": "language-overridable"
+        },
+        "xml.validation.schema.fullXPathForTypeAlternatives": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Allow the full XPath 2.0 language in the `test` of the XML Schema 1.1 type alternatives (`xs:alternative`), instead of the subset defined by XML Schema 1.1. Default is `false`. See [here](command:xml.open.docs?%5B%7B%22page%22%3A%22XMLSchema11%22%2C%22section%22%3A%22xmlvalidationschemafullxpathfortypealternatives%22%7D%5D) for more information.",
+          "scope": "language-overridable"
+        },
         "xml.validation.disallowDocTypeDecl": {
           "type": "boolean",
           "default": false,

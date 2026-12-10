@@ -64,6 +64,8 @@ If you have an XML without an XSD, you can generate the XSD with a `Quick Fix` (
 
 The Quick Fix will generate the XSD file and associate the XML with the XSD using the chosen strategy.
 
+The XML Schemas are processed with XML Schema 1.0 by default: see [XML Schema 1.1](XMLSchema11.md#xml-schema-11) to know how to activate XML Schema 1.1.
+
 ### xsi:noNamespaceSchemaLocation
 
 To bind the XML file `foo.xml` with the XSD file `foo.xsd`, you can use the `xsi:noNamespaceSchemaLocation` strategy like this:
