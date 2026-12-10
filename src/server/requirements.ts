@@ -95,13 +95,13 @@ export async function readXMLJavaHomeConfig(context: ExtensionContext) {
     }
   }
   const vmargs = workspace.getConfiguration().inspect(xmlServerVmargs).workspaceValue;
-  if (vmargs !== undefined) {
-    const agentFlag = getJavaagentFlag(vmargs);
-    if (agentFlag !== null) {
+  if (vmargs !== undefined && typeof vmargs === 'string') {
+    const agentResult = getJavaagentFlag(vmargs);
+    if (agentResult !== null) {
       const keyVmargs = getKey(IS_WORKSPACE_VMARGS_XML_ALLOWED, context.storagePath, vmargs);
       const vmargsVerified = globalState.get(keyVmargs);
       if (vmargsVerified === undefined || vmargsVerified === null) {
-        await window.showErrorMessage(`Security Warning! The ${xmlServerVmargs} variable defined in ${env.appName} settings includes the (${agentFlag}) javagent preference. Do you allow it to be used?`, disallow, allow).then(async selection => {
+        await window.showErrorMessage(`Security Warning! The ${xmlServerVmargs} variable defined in ${env.appName} settings sets '${agentResult.settingName}' to '${agentResult.settingValue}'. Do you allow it to be used?`, disallow, allow).then(async selection => {
           if (selection === allow) {
             globalState.update(keyVmargs, true);
           } else if (selection === disallow) {
