@@ -1,5 +1,6 @@
 import * as path from 'path';
 import { commands, Extension, extensions, window, workspace, WorkspaceConfiguration } from "vscode";
+import { parseVMargs } from '../server/java/javaServerStarter';
 
 export interface ScopeInfo {
   scope: "default" | "global" | "workspace" | "folder";
@@ -166,17 +167,28 @@ export function getKey(prefix, storagePath, value) {
   }
 }
 
-export function getJavaagentFlag(vmargs) {
+export function getJavaagentFlag(vmargs: string): null | {
+  settingName: string, settingValue: string
+} {
   const javaagent = '-javaagent:';
-  const args = vmargs.split(" ");
-  let agentFlag = null;
-  for (const arg of args) {
+  const agentpath = '-agentpath:';
+  const parsedArgs = [];
+  parseVMargs(parsedArgs, vmargs);
+  for (const arg of parsedArgs) {
     if (arg.startsWith(javaagent)) {
-      agentFlag = arg.substring(javaagent.length);
-      break;
+      return {
+        settingName: javaagent,
+        settingValue: arg.substring(javaagent.length)
+      };
+    }
+    if (arg.startsWith(agentpath)) {
+      return {
+        settingName: agentpath,
+        settingValue: arg.substring(agentpath.length)
+      };
     }
   }
-  return agentFlag;
+  return null;
 }
 
 /**

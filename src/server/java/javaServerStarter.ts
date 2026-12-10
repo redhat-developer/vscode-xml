@@ -3,7 +3,7 @@ import * as path from 'path';
 import { ExtensionContext, window, workspace } from 'vscode';
 import { Executable } from 'vscode-languageclient/node';
 import { getProxySettings, getProxySettingsAsJVMArgs, jvmArgsContainsProxySettings, ProxySettings } from '../../settings/proxySettings';
-import { getJavaagentFlag, getKey, getXMLConfiguration, IS_WORKSPACE_VMARGS_XML_ALLOWED, xmlServerVmargs } from '../../settings/settings';
+import { getJavaagentFlag, getKey, IS_WORKSPACE_VMARGS_XML_ALLOWED, xmlServerVmargs } from '../../settings/settings';
 import { RequirementsData } from '../requirements';
 import { HEAP_DUMP_LOCATION, CRASH_ON_OOM, HEAP_DUMP } from './jvmArguments';
 import * as glob from 'glob';
@@ -35,7 +35,9 @@ function prepareParams(requirements: RequirementsData, xmlJavaExtensions: string
     }
   }
   let vmargsCheck = workspace.getConfiguration().inspect(xmlServerVmargs).workspaceValue;
-  if (vmargsCheck !== undefined) {
+  if (vmargsCheck === undefined || typeof vmargsCheck !== 'string') {
+    vmargsCheck = workspace.getConfiguration().inspect(xmlServerVmargs).globalValue;
+  } else {
     const agentFlag = getJavaagentFlag(vmargsCheck);
     if (agentFlag !== null) {
       const keyVmargs = getKey(IS_WORKSPACE_VMARGS_XML_ALLOWED, context.storagePath, vmargsCheck);
@@ -44,8 +46,6 @@ function prepareParams(requirements: RequirementsData, xmlJavaExtensions: string
         vmargsCheck = workspace.getConfiguration().inspect(xmlServerVmargs).globalValue;
       }
     }
-  } else {
-    vmargsCheck = getXMLConfiguration().get('server.vmargs');
   }
   let vmargs: string;
   if (vmargsCheck !== undefined) {
@@ -121,15 +121,20 @@ export function parseVMargs(params: any[], vmargsLine: string) {
   if (!vmargsLine) {
     return;
   }
-  const vmargs = vmargsLine.match(/(?:[^\s"]+|"[^"]*")+/g);
+  const vmargs = vmargsLine.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g);
   if (vmargs === null) {
     return;
   }
   vmargs.forEach(arg => {
-    //remove all standalone double quotes
-    arg = arg.replace(/(\\)?"/g, function ($0, $1) { return ($1 ? $0 : ''); });
-    //unescape all escaped double quotes
-    arg = arg.replace(/(\\)"/g, '"');
+    if (arg.startsWith("\"")) {
+      //remove all standalone double quotes
+      arg = arg.replace(/(\\)?"/g, function ($0, $1) { return ($1 ? $0 : ''); });
+      //unescape all escaped double quotes
+      arg = arg.replace(/(\\)"/g, '"');
+    } else if (arg.startsWith("'")) {
+      //remove leading and trailing single quotes
+      arg = arg.substring(1, arg.length - 1);
+    }
     if (params.indexOf(arg) < 0) {
       params.push(arg);
     }
