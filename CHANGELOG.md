@@ -12,6 +12,7 @@
  * Fix linked editing range for self-closing tags. See [lemminx#1949](https://github.com/eclipse-lemminx/lemminx/pull/1949).
  * Include the XSLT schemas in the native image. See [lemminx#1946](https://github.com/eclipse-lemminx/lemminx/pull/1946).
  * Fix message formatter loop on wildcard lists. See [lemminx#1944](https://github.com/eclipse-lemminx/lemminx/pull/1944).
+ * Improve handling of `-javaagent:` in `vmargs`. See [#1211](https://github.com/redhat-developer/vscode-xml/pull/1211).
 
 ### Build
 
