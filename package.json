@@ -531,6 +531,12 @@
           "markdownDescription": "The option to put a closing bracket on a newline when `#xml.format.splitAttributes#` is `true`. Default value is `false`. See [here](command:xml.open.docs?%5B%7B%22page%22%3A%22Formatting%22%2C%22section%22%3A%22xmlformatclosingbracketnewline%22%7D%5D) for more information.",
           "scope": "language-overridable"
         },
+        "xml.format.closingBracketIndentSize": {
+          "type": "number",
+          "minimum": 0,
+          "markdownDescription": "Additional indentation levels for the closing bracket (`>` or `/>`) when it is placed on a new line. This setting only takes effect when `#xml.format.closingBracketNewLine#` is enabled. When unset, existing formatting behavior is preserved.",
+          "scope": "language-overridable"
+        },
         "xml.format.profiles": {
           "type": "array",
           "default": [],
