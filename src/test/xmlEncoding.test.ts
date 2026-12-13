@@ -9,7 +9,7 @@
  *  Red Hat Inc. - initial API and implementation
  */
 import * as assert from 'assert';
-import { parseXmlEncoding } from '../client/xmlEncoding';
+import { getEncodingToReopenWith, parseXmlEncoding } from '../client/xmlEncoding';
 
 suite('XML Encoding Detection', function () {
 
@@ -77,5 +77,44 @@ suite('XML Encoding Detection', function () {
 
   test('handles prolog with standalone attribute', function () {
     assert.strictEqual(parseXmlEncoding('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'), 'utf-8');
+  });
+});
+
+suite('XML Encoding Reopen Decision', function () {
+
+  test('reopens when the declared encoding differs from the current one', function () {
+    assert.strictEqual(getEncodingToReopenWith('iso-8859-1', 'utf8'), 'iso88591');
+    assert.strictEqual(getEncodingToReopenWith('utf-8', 'windows1252'), 'utf8');
+  });
+
+  test('does not reopen when the encoding already matches', function () {
+    assert.strictEqual(getEncodingToReopenWith('utf-8', 'utf8'), undefined);
+    assert.strictEqual(getEncodingToReopenWith('iso-8859-1', 'iso88591'), undefined);
+  });
+
+  test('does not reopen for an unknown declared encoding', function () {
+    assert.strictEqual(getEncodingToReopenWith('x-unknown', 'utf8'), undefined);
+  });
+
+  test('keeps the BOM of a UTF-8 file that declares UTF-8', function () {
+    assert.strictEqual(getEncodingToReopenWith('utf-8', 'utf8bom'), undefined);
+  });
+
+  test('keeps the BOM of a UTF-8 file that declares US-ASCII', function () {
+    assert.strictEqual(getEncodingToReopenWith('us-ascii', 'utf8bom'), undefined);
+  });
+
+  test('keeps the byte order of a file that declares UTF-16', function () {
+    assert.strictEqual(getEncodingToReopenWith('utf-16', 'utf16be'), undefined);
+    assert.strictEqual(getEncodingToReopenWith('utf-16', 'utf16le'), undefined);
+  });
+
+  test('reopens a UTF-16 file without a matching encoding', function () {
+    assert.strictEqual(getEncodingToReopenWith('utf-16', 'utf8'), 'utf16le');
+    assert.strictEqual(getEncodingToReopenWith('utf-16be', 'utf16le'), 'utf16be');
+  });
+
+  test('reopens a UTF-8 BOM file that declares another encoding', function () {
+    assert.strictEqual(getEncodingToReopenWith('iso-8859-1', 'utf8bom'), 'iso88591');
   });
 });

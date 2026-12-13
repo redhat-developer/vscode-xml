@@ -93,6 +93,41 @@ export function parseXmlEncoding(firstLine: string): string | undefined {
   return firstLine.substring(valueStart, i).toLowerCase();
 }
 
+/**
+ * VS Code encodings that are already correct for a document whose prolog declares an
+ * encoding mapped to the key.
+ *
+ * A UTF-8 file with a byte order mark is reported as `utf8bom`. The BOM is allowed by
+ * the XML spec, so reopening such a file as `utf8` would drop the BOM on the next save.
+ */
+const COMPATIBLE_ENCODINGS = new Map<string, string[]>([
+  ['utf8', ['utf8bom']],
+]);
+
+/**
+ * Returns the VS Code encoding the document should be reopened with so that it matches
+ * the encoding declared in its XML prolog, or `undefined` when no reopen is needed
+ * (unknown declared encoding, or the current encoding is already correct).
+ *
+ * @param xmlEncoding the encoding declared in the XML prolog, in lowercase
+ * @param currentEncoding the encoding VS Code currently uses for the document
+ */
+export function getEncodingToReopenWith(xmlEncoding: string, currentEncoding: string | undefined): string | undefined {
+  // encoding="UTF-16" doesn't say which byte order is used, the BOM does, and VS Code
+  // already picked the byte order from it: don't turn a UTF-16 BE file into UTF-16 LE.
+  if (xmlEncoding === 'utf-16' && (currentEncoding === 'utf16le' || currentEncoding === 'utf16be')) {
+    return undefined;
+  }
+  const targetEncoding = XML_TO_VSCODE_ENCODING.get(xmlEncoding);
+  if (!targetEncoding || targetEncoding === currentEncoding) {
+    return undefined;
+  }
+  if (currentEncoding && COMPATIBLE_ENCODINGS.get(targetEncoding)?.includes(currentEncoding)) {
+    return undefined;
+  }
+  return targetEncoding;
+}
+
 export function activateXmlEncodingDetection(context: ExtensionContext, supportedLanguageIds: string[]): void {
   const languageIdSet = new Set(supportedLanguageIds);
   let encodingApiAvailable: boolean | undefined;
@@ -115,9 +150,9 @@ export function activateXmlEncodingDetection(context: ExtensionContext, supporte
     const xmlEncoding = parseXmlEncoding(document.lineAt(0).text);
     if (!xmlEncoding) return;
 
-    // Skip if encoding already matches or is unknown
-    const targetEncoding = XML_TO_VSCODE_ENCODING.get(xmlEncoding);
-    if (!targetEncoding || targetEncoding === (document as any).encoding) return;
+    // Skip if encoding is unknown, or the current one already matches it
+    const targetEncoding = getEncodingToReopenWith(xmlEncoding, (document as any).encoding);
+    if (!targetEncoding) return;
 
     // Reopen the document with the correct encoding
     try {
