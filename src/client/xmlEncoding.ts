@@ -94,35 +94,27 @@ export function parseXmlEncoding(firstLine: string): string | undefined {
 }
 
 /**
- * VS Code encodings that are already correct for a document whose prolog declares an
- * encoding mapped to the key.
- *
- * A UTF-8 file with a byte order mark is reported as `utf8bom`. The BOM is allowed by
- * the XML spec, so reopening such a file as `utf8` would drop the BOM on the next save.
+ * VS Code encodings determined from an actual byte-order mark, not guessed.
+ * A BOM identifies the real encoding unambiguously, so the XML prolog's declared
+ * encoding must never override it: only a guess made without a BOM can be corrected.
  */
-const COMPATIBLE_ENCODINGS = new Map<string, string[]>([
-  ['utf8', ['utf8bom']],
-]);
+const BOM_CONFIRMED_ENCODINGS = new Set(['utf8bom', 'utf16le', 'utf16be']);
 
 /**
  * Returns the VS Code encoding the document should be reopened with so that it matches
  * the encoding declared in its XML prolog, or `undefined` when no reopen is needed
- * (unknown declared encoding, or the current encoding is already correct).
+ * (unknown declared encoding, current encoding already matches, or the current
+ * encoding was confirmed by a BOM rather than guessed).
  *
  * @param xmlEncoding the encoding declared in the XML prolog, in lowercase
  * @param currentEncoding the encoding VS Code currently uses for the document
  */
 export function getEncodingToReopenWith(xmlEncoding: string, currentEncoding: string | undefined): string | undefined {
-  // encoding="UTF-16" doesn't say which byte order is used, the BOM does, and VS Code
-  // already picked the byte order from it: don't turn a UTF-16 BE file into UTF-16 LE.
-  if (xmlEncoding === 'utf-16' && (currentEncoding === 'utf16le' || currentEncoding === 'utf16be')) {
+  if (currentEncoding && BOM_CONFIRMED_ENCODINGS.has(currentEncoding)) {
     return undefined;
   }
   const targetEncoding = XML_TO_VSCODE_ENCODING.get(xmlEncoding);
   if (!targetEncoding || targetEncoding === currentEncoding) {
-    return undefined;
-  }
-  if (currentEncoding && COMPATIBLE_ENCODINGS.get(targetEncoding)?.includes(currentEncoding)) {
     return undefined;
   }
   return targetEncoding;

@@ -109,12 +109,17 @@ suite('XML Encoding Reopen Decision', function () {
     assert.strictEqual(getEncodingToReopenWith('utf-16', 'utf16le'), undefined);
   });
 
-  test('reopens a UTF-16 file without a matching encoding', function () {
+  test('reopens a UTF-16 file whose encoding was guessed', function () {
     assert.strictEqual(getEncodingToReopenWith('utf-16', 'utf8'), 'utf16le');
-    assert.strictEqual(getEncodingToReopenWith('utf-16be', 'utf16le'), 'utf16be');
+    assert.strictEqual(getEncodingToReopenWith('utf-16be', 'utf8'), 'utf16be');
   });
 
-  test('reopens a UTF-8 BOM file that declares another encoding', function () {
-    assert.strictEqual(getEncodingToReopenWith('iso-8859-1', 'utf8bom'), 'iso88591');
+  test('does not reopen a UTF-16 BOM file that declares the other byte order', function () {
+    assert.strictEqual(getEncodingToReopenWith('utf-16be', 'utf16le'), undefined);
+    assert.strictEqual(getEncodingToReopenWith('utf-16le', 'utf16be'), undefined);
+  });
+
+  test('does not reopen a BOM-confirmed encoding even if the prolog declares another one', function () {
+    assert.strictEqual(getEncodingToReopenWith('iso-8859-1', 'utf8bom'), undefined);
   });
 });
