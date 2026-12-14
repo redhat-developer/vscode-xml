@@ -68,6 +68,8 @@ See [Workspace Index](../WorkspaceIndex.md) for full setup and details.
 
 XSD syntax validation is enabled for any `.xsd` file.
 
+The XML Schemas are validated with XML Schema 1.0 or with XML Schema 1.1: see [XML Schema 1.1](../XMLSchema11.md#xml-schema-11).
+
 ### Validate element name with same type
 
 Validation of `.xsd` files enforces all `element` tags that share a type to have different names.
