@@ -46,6 +46,58 @@ To rename a `Type` definition and its associated `element` `type` attribute valu
 
 ![Rename Type Reference XSD](../images/Features/RenameTypeReferenceXSD.gif)
 
+## Type Hierarchy
+
+Type hierarchy is supported for `xs:complexType` and `xs:simpleType` in `.xsd` files. It shows the types a type derives from (supertypes) and the types which derive from it (subtypes), with `xs:extension`, `xs:restriction` and `xs:redefine`.
+
+Consider a workspace with these two XSD files:
+
+**`shape.xsd`**
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:complexType name="Shape">
+    <xs:attribute name="color" type="xs:string"/>
+  </xs:complexType>
+  <xs:complexType name="Circle">
+    <xs:complexContent>
+      <xs:extension base="Shape">
+        <xs:attribute name="radius" type="xs:decimal"/>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+</xs:schema>
+```
+
+**`rectangle.xsd`** — includes `shape.xsd`
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:include schemaLocation="shape.xsd"/>
+  <xs:complexType name="Rectangle">
+    <xs:complexContent>
+      <xs:extension base="Shape">
+        <xs:attribute name="width" type="xs:decimal"/>
+        <xs:attribute name="height" type="xs:decimal"/>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+  <xs:complexType name="Square">
+    <xs:complexContent>
+      <xs:restriction base="Rectangle">
+        <xs:attribute name="height" type="xs:decimal" use="prohibited"/>
+      </xs:restriction>
+    </xs:complexContent>
+  </xs:complexType>
+</xs:schema>
+```
+
+Open `shape.xsd`, put the cursor on the `Shape` type name, then right-click and select `Show Type Hierarchy`. Use the `Show Supertypes` and `Show Subtypes` buttons of the `References` view to switch between the supertypes and the subtypes.
+
+![Type Hierarchy XSD](../images/Features/TypeHierarchyXSD.png)
+
+Subtypes declared in other XSD files, like `Rectangle` and `Square` from `rectangle.xsd`, are found only when [Workspace Index](../WorkspaceIndex.md) is enabled (`"xml.workspaceIndex.enabled": true`). Without it, `Shape` only shows `Circle`.
+
 ## Workspace Index
 
 When [Workspace Index](../WorkspaceIndex.md) is enabled (`"xml.workspaceIndex.enabled": true`), XSD grammar files gain two additional cross-file features.
