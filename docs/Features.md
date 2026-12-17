@@ -12,3 +12,4 @@
 - [XML References features](Features/XMLReferencesFeatures.md#xml-references-features)
 - [XML Colors features](Features/XMLColorsFeatures.md#xml-colors-features)
 - [Semantic Highlighting](Features/SemanticHighlighting.md#semantic-highlighting)
+- [XSLT features](Features/XSLTFeatures.md#xslt-features)
