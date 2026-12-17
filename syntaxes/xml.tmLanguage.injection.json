@@ -1,0 +1,61 @@
+{
+  "scopeName": "text.xml.links",
+  "injectionSelector": "L:text.xml -comment -string -meta.tag.preprocessor.xml -meta.processing-instruction.xml-model.xml",
+  "patterns": [
+    { "include": "#xml-model-pi" }
+  ],
+  "repository": {
+    "xml-model-pi": {
+      "name": "meta.processing-instruction.xml-model.xml",
+      "begin": "(<\\?)(xml-model)(?=[\\s?])",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.xml" },
+        "2": { "name": "entity.name.tag.xml" }
+      },
+      "end": "(\\?>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.xml" }
+      },
+      "patterns": [
+        {
+          "comment": "href or schematypens — double-quoted URI value (multiline safe)",
+          "begin": "(href|schematypens)(\\s*=\\s*)(\")",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.xml" },
+            "2": { "name": "punctuation.separator.key-value.xml" },
+            "3": { "name": "punctuation.definition.string.begin.xml" }
+          },
+          "end": "\"|(?=\\?>)",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.xml" }
+          },
+          "contentName": "markup.underline.link.xml"
+        },
+        {
+          "comment": "href or schematypens — single-quoted URI value (multiline safe)",
+          "begin": "(href|schematypens)(\\s*=\\s*)(')",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.xml" },
+            "2": { "name": "punctuation.separator.key-value.xml" },
+            "3": { "name": "punctuation.definition.string.begin.xml" }
+          },
+          "end": "'|(?=\\?>)",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.xml" }
+          },
+          "contentName": "markup.underline.link.xml"
+        },
+        {
+          "comment": "Skip other double-quoted pseudoattribute values atomically to prevent false href/schematypens matches inside them",
+          "begin": "\"",
+          "end": "\"|(?=\\?>)"
+        },
+        {
+          "comment": "Skip other single-quoted pseudoattribute values atomically",
+          "begin": "'",
+          "end": "'|(?=\\?>)"
+        }
+      ]
+    }
+  }
+}

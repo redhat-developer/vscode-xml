@@ -138,6 +138,16 @@
         "language": "rnc",
         "scopeName": "source.rnc",
         "path": "./syntaxes/rnc.tmLanguage.json"
+      },
+      {
+        "scopeName": "text.xml.links",
+        "path": "./syntaxes/xml.tmLanguage.injection.json",
+        "injectTo": ["text.xml"]
+      },
+      {
+        "scopeName": "text.xml.attr-links",
+        "path": "./syntaxes/xml-attr-links.tmLanguage.injection.json",
+        "injectTo": ["text.xml"]
       }
     ],
     "configuration": {
@@ -1314,11 +1324,17 @@
     "configurationDefaults": {
       "[xml]": {
         "editor.autoClosingBrackets": "never",
-        "files.trimFinalNewlines": true
+        "files.trimFinalNewlines": true,
+        "editor.quickSuggestions": {
+          "strings": "on"
+        }
       },
       "[xsl]": {
         "editor.autoClosingBrackets": "never",
-        "files.trimFinalNewlines": true
+        "files.trimFinalNewlines": true,
+        "editor.quickSuggestions": {
+          "strings": "on"
+        }
       },
       "[dtd]": {
         "editor.autoClosingBrackets": "never",
