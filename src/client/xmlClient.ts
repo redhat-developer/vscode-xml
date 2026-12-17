@@ -133,7 +133,7 @@ export async function startLanguageClient(context: ExtensionContext, executable:
     return result;
   });
 
-  const onDidGrantWorkspaceTrust = (workspace as any).onDidGrantWorkspaceTrust;
+  const onDidGrantWorkspaceTrust = workspace.onDidGrantWorkspaceTrust;
   if (onDidGrantWorkspaceTrust !== undefined) {
     context.subscriptions.push(onDidGrantWorkspaceTrust(() => {
       languageClient.sendNotification(DidChangeConfigurationNotification.type, { settings: getXMLSettings(requirementsData.java_home, logfile, externalXmlSettings) });

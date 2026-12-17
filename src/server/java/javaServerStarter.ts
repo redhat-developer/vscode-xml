@@ -104,7 +104,7 @@ function prepareParams(requirements: RequirementsData, xmlJavaExtensions: string
 }
 
 function startedInDebugMode(): boolean {
-  const args = (process as any).execArgv as string[];
+  const args = process.execArgv as string[];
   return hasDebugFlag(args);
 }
 

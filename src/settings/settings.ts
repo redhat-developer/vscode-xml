@@ -238,7 +238,7 @@ export function getXMLSettings(javaHome: string | undefined, logfile: string, ex
   };
 
   // Check workspace trust
-  const isWorkspaceTrusted = (workspace as any).isTrusted;
+  const isWorkspaceTrusted = workspace.isTrusted;
   if (isWorkspaceTrusted !== undefined && !isWorkspaceTrusted) {
     xml['xml']['validation']['resolveExternalEntities'] = false;
     xml['xml']['downloadExternalResources']['enabled'] = false;
