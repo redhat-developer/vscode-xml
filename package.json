@@ -834,6 +834,29 @@
           "markdownDescription": "Per-file read limits during workspace indexing. Keys are glob patterns (e.g. `\"**/*.xsd\"`, `\"**/vendor/**\"`); the longest matching pattern wins. Values are human-readable size strings: `\"64KB\"`, `\"512Ko\"`, `\"1MB\"`, `\"1Mo\"` (case-insensitive), a raw byte count, or `null`/`\"0\"` for no limit. Files that exceed their limit are marked as *partially indexed* and always returned as reference candidates (no false negatives). The special patterns `\"*\"`, `\"**\"`, and `\"**/*\"` act as catch-all defaults. **Default: `{}` (no limits)** — the index uses a streaming scanner that never loads the full file into memory, so limits are not needed to prevent Out Of Memory errors. Configure limits only to cap scan time on unusually large files. Requires `xml.workspaceIndex.enabled: true`. See [here](command:xml.open.docs?%5B%7B%22page%22%3A%22WorkspaceIndex%22%2C%22section%22%3A%22xml.workspaceIndex.headLimits%22%7D%5D) for more information.",
           "scope": "resource"
         },
+        "xml.xslt.sourceDocuments": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "properties": {
+              "pattern": {
+                "type": "string",
+                "markdownDescription": "Glob pattern matching one or more XSLT files. Example: `**/order.xsl`"
+              },
+              "xml": {
+                "type": "string",
+                "markdownDescription": "Path or glob pattern of the source XML document transformed by this stylesheet. Example: `order.xml`"
+              }
+            },
+            "required": [
+              "pattern",
+              "xml"
+            ]
+          },
+          "markdownDescription": "Associates XSLT stylesheets with their source XML document to enable XPath completion, hover and go-to-definition in `select`, `match`, `test`, and similar XPath-valued attributes.\n\nWhen a source is configured, the XML language server resolves the XSD grammar linked to the source XML and uses it to suggest element and attribute names at the correct context depth.\n\nExample:\n```json\n[{\n  \"pattern\": \"**/order.xsl\",\n  \"xml\": \"order.xml\"\n}]\n```\n\nIf no association is set for an XSLT file, a *Select source XML document…* code lens appears on the stylesheet root element. Clicking it opens a file picker and writes the chosen association into this setting automatically.",
+          "scope": "window"
+        },
         "xml.preferences.quoteStyle": {
           "type": "string",
           "enum": [
@@ -1381,6 +1404,21 @@
       {
         "command": "xml.command.bind.grammar",
         "title": "Bind to grammar/schema file",
+        "category": "XML"
+      },
+      {
+        "command": "xml.xslt.openSourceDocument",
+        "title": "Open source XML document for XSLT",
+        "category": "XML"
+      },
+      {
+        "command": "xml.xslt.selectSourceDocument",
+        "title": "Select source XML document for XSLT",
+        "category": "XML"
+      },
+      {
+        "command": "xml.xslt.removeSourceDocument",
+        "title": "Remove source XML document association for XSLT",
         "category": "XML"
       },
       {

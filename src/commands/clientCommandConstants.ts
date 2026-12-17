@@ -99,3 +99,29 @@ export const GENERATE_GRAMMAR_FROM_XML = 'xml.generate.grammarFromXml';
  * when the workspace index is enabled.
  */
 export const GRAMMAR_FIND_REFERENCES = 'xml.grammar.findReferences';
+
+/**
+ * VSCode client command triggered by the "Source: <file>" code lens on XSLT stylesheets.
+ * Opens the associated source XML document in the editor.
+ *
+ * Arguments: (xslUriString, sourceUriString) — the XSLT URI and the resolved absolute URI
+ * of the source XML document.
+ */
+export const OPEN_XSLT_SOURCE_DOCUMENT = 'xml.xslt.openSourceDocument';
+
+/**
+ * VSCode client command triggered by the "Select source XML document..." code lens
+ * on XSLT stylesheets. Opens a file picker, lets the user choose an XML file, and
+ * writes a new entry to the {@code xml.xslt.sourceDocuments} workspace setting.
+ *
+ * Argument: the URI string of the XSLT file that owns the code lens.
+ */
+export const SELECT_XSLT_SOURCE_DOCUMENT = 'xml.xslt.selectSourceDocument';
+
+/**
+ * VSCode client command to remove the source XML document association for an XSLT file.
+ * Triggered by the "Remove source" code lens on XSLT stylesheets that have an association.
+ *
+ * Argument: the URI string of the XSLT file that owns the code lens.
+ */
+export const REMOVE_XSLT_SOURCE_DOCUMENT = 'xml.xslt.removeSourceDocument';
