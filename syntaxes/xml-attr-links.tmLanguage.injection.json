@@ -1,0 +1,140 @@
+{
+  "scopeName": "text.xml.attr-links",
+  "injectionSelector": "L:meta.tag -comment -string",
+  "patterns": [
+    { "include": "#xsi-schema-location" },
+    { "include": "#xsi-no-namespace-schema-location" },
+    { "include": "#schema-location" },
+    { "include": "#href-link" }
+  ],
+  "repository": {
+    "xsi-schema-location": {
+      "patterns": [
+        {
+          "comment": "xsi:schemaLocation — double-quoted (multiline safe)",
+          "begin": "(?:^|\\s+)(xsi:schemaLocation)(\\s*=\\s*)(\")",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.xml" },
+            "2": { "name": "punctuation.separator.key-value.xml" },
+            "3": { "name": "punctuation.definition.string.begin.xml" }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.xml" }
+          },
+          "contentName": "markup.underline.link.xml"
+        },
+        {
+          "comment": "xsi:schemaLocation — single-quoted (multiline safe)",
+          "begin": "(?:^|\\s+)(xsi:schemaLocation)(\\s*=\\s*)(')",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.xml" },
+            "2": { "name": "punctuation.separator.key-value.xml" },
+            "3": { "name": "punctuation.definition.string.begin.xml" }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.xml" }
+          },
+          "contentName": "markup.underline.link.xml"
+        }
+      ]
+    },
+    "xsi-no-namespace-schema-location": {
+      "patterns": [
+        {
+          "comment": "xsi:noNamespaceSchemaLocation — double-quoted (multiline safe)",
+          "begin": "(?:^|\\s+)(xsi:noNamespaceSchemaLocation)(\\s*=\\s*)(\")",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.xml" },
+            "2": { "name": "punctuation.separator.key-value.xml" },
+            "3": { "name": "punctuation.definition.string.begin.xml" }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.xml" }
+          },
+          "contentName": "markup.underline.link.xml"
+        },
+        {
+          "comment": "xsi:noNamespaceSchemaLocation — single-quoted (multiline safe)",
+          "begin": "(?:^|\\s+)(xsi:noNamespaceSchemaLocation)(\\s*=\\s*)(')",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.xml" },
+            "2": { "name": "punctuation.separator.key-value.xml" },
+            "3": { "name": "punctuation.definition.string.begin.xml" }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.xml" }
+          },
+          "contentName": "markup.underline.link.xml"
+        }
+      ]
+    },
+    "schema-location": {
+      "patterns": [
+        {
+          "comment": "schemaLocation in XSD import/include/redefine — double-quoted (multiline safe)",
+          "begin": "(?:^|\\s+)(schemaLocation)(\\s*=\\s*)(\")",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.xml" },
+            "2": { "name": "punctuation.separator.key-value.xml" },
+            "3": { "name": "punctuation.definition.string.begin.xml" }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.xml" }
+          },
+          "contentName": "markup.underline.link.xml"
+        },
+        {
+          "comment": "schemaLocation in XSD import/include/redefine — single-quoted (multiline safe)",
+          "begin": "(?:^|\\s+)(schemaLocation)(\\s*=\\s*)(')",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.xml" },
+            "2": { "name": "punctuation.separator.key-value.xml" },
+            "3": { "name": "punctuation.definition.string.begin.xml" }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.xml" }
+          },
+          "contentName": "markup.underline.link.xml"
+        }
+      ]
+    },
+    "href-link": {
+      "patterns": [
+        {
+          "comment": "href in XSLT import/include, RNG include/externalRef, xml-stylesheet PI, etc. — double-quoted (multiline safe)",
+          "begin": "(?:^|\\s+)(href)(\\s*=\\s*)(\")",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.xml" },
+            "2": { "name": "punctuation.separator.key-value.xml" },
+            "3": { "name": "punctuation.definition.string.begin.xml" }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.xml" }
+          },
+          "contentName": "markup.underline.link.xml"
+        },
+        {
+          "comment": "href — single-quoted (multiline safe)",
+          "begin": "(?:^|\\s+)(href)(\\s*=\\s*)(')",
+          "beginCaptures": {
+            "1": { "name": "entity.other.attribute-name.xml" },
+            "2": { "name": "punctuation.separator.key-value.xml" },
+            "3": { "name": "punctuation.definition.string.begin.xml" }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.xml" }
+          },
+          "contentName": "markup.underline.link.xml"
+        }
+      ]
+    }
+  }
+}
