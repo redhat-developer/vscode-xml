@@ -18,7 +18,7 @@ import { getXmlExtensionApiImplementation } from './api/xmlExtensionApiImplement
 import { cleanUpHeapDumps, setAutoRestartSuppressed } from './client/clientErrorHandler';
 import { getIndentationRules } from './client/indentation';
 import { activateXmlEncodingDetection } from './client/xmlEncoding';
-import { XML_SUPPORTED_LANGUAGE_IDS, startLanguageClient } from './client/xmlClient';
+import { XML_SUPPORTED_LANGUAGE_IDS, registerConfigurationHandler, resetFailedStart, startLanguageClient } from './client/xmlClient';
 import { suggestWorkspaceIndexIfNeeded } from './client/workspaceIndexSuggestion';
 import { registerClientOnlyCommands } from './commands/registerCommands';
 import { collectXmlJavaExtensions } from './plugin';
@@ -101,12 +101,22 @@ export async function activate(context: ExtensionContext): Promise<XMLExtensionA
   languageClient = await startLanguageClient(context, serverOptions, logfile, externalXmlSettings, requirementsData);
 
   // `serverOptions` is the very object the language client launches the server from, so the restarter updates it in place.
+  const client = languageClient;
   const serverRestarter = new ServerRestarter(
     serverOptions,
     () => prepareExecutable(requirementsData, collectXmlJavaExtensions(extensions.all, getXMLConfiguration().get("extension.jars", [])), context),
-    languageClient,
+    {
+      start: () => client.start(),
+      stop: () => client.stop(),
+      isRunning: () => client.isRunning(),
+      needsStop: () => client.needsStop(),
+      resetFailedStart: () => resetFailedStart(client)
+    },
     message => { void window.showErrorMessage(message); },
-    setAutoRestartSuppressed);
+    setAutoRestartSuppressed,
+    // the client's built-in configuration feature replaces the custom
+    // `workspace/configuration` handler on each start, so register it again
+    () => registerConfigurationHandler(client));
   serverRestarterRef.current = serverRestarter;
   context.subscriptions.push(serverRestarter);
   if (restartPending) {

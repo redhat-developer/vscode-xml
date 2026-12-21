@@ -101,7 +101,30 @@ export async function startLanguageClient(context: ExtensionContext, executable:
     }));
   }
 
-  languageClient.onRequest(ConfigurationRequest.type, (params: ConfigurationParams) => {
+  registerConfigurationHandler(languageClient);
+
+  const onDidGrantWorkspaceTrust = (workspace as any).onDidGrantWorkspaceTrust;
+  if (onDidGrantWorkspaceTrust !== undefined) {
+    context.subscriptions.push(onDidGrantWorkspaceTrust(() => {
+      languageClient.sendNotification(DidChangeConfigurationNotification.type, { settings: getXMLSettings(requirementsData.java_home, logfile, externalXmlSettings) });
+      workspace.getConfiguration('xml').update('downloadExternalResources.enabled', true); //set back to default setting
+    }));
+  }
+
+  return languageClient;
+}
+
+/**
+ * Registers the client's `workspace/configuration` handler, which resolves
+ * `xml.format.insertSpaces`/`xml.format.tabSize` from the active editor and
+ * scoped settings with the document's languageId.
+ *
+ * `vscode-languageclient`'s built-in configuration feature registers its own
+ * handler for this request each time the client starts, replacing this one,
+ * so this must be called again after every (re)start of the server.
+ */
+export function registerConfigurationHandler(client: LanguageClient): void {
+  client.onRequest(ConfigurationRequest.type, (params: ConfigurationParams) => {
     const result: any[] = [];
     const activeEditor: TextEditor | undefined = window.activeTextEditor;
     for (const item of params.items) {
@@ -132,16 +155,26 @@ export async function startLanguageClient(context: ExtensionContext, executable:
     }
     return result;
   });
+}
 
-  const onDidGrantWorkspaceTrust = (workspace as any).onDidGrantWorkspaceTrust;
-  if (onDidGrantWorkspaceTrust !== undefined) {
-    context.subscriptions.push(onDidGrantWorkspaceTrust(() => {
-      languageClient.sendNotification(DidChangeConfigurationNotification.type, { settings: getXMLSettings(requirementsData.java_home, logfile, externalXmlSettings) });
-      workspace.getConfiguration('xml').update('downloadExternalResources.enabled', true); //set back to default setting
-    }));
+/**
+ * Makes the language client startable again after a failed start.
+ *
+ * After a failed start (`State.StartFailed`), `vscode-languageclient` (10.x)
+ * keeps the rejected start promise and returns it from every later `start()`
+ * without launching the server, and offers no public way to reset that state
+ * (`stop()` throws in StartFailed). This clears that cached promise.
+ * If the client's internals change, this is a no-op and `start()` keeps
+ * failing, which callers report to the user.
+ */
+export function resetFailedStart(client: LanguageClient): void {
+  if (client.state !== State.StartFailed) {
+    return;
   }
-
-  return languageClient;
+  const internal = client as unknown as { _onStart?: Promise<void> };
+  if ('_onStart' in internal) {
+    internal._onStart = undefined;
+  }
 }
 
 function getLanguageClientOptions(

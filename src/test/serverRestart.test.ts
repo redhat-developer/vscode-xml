@@ -14,37 +14,69 @@ import { ServerRestarter, RestartableClient, ServerExecutable } from '../server/
 const JAVA: ServerExecutable = { command: '/jdk/bin/java', args: ['-cp', 'lemminx.jar'] };
 const BINARY: ServerExecutable = { command: '/server/lemminx-linux', args: [] };
 
+/**
+ * Models the parts of `vscode-languageclient` (10.x) state handling that matter here:
+ * - `start()` caches its promise: while running, and also after a failed start
+ *   (StartFailed), every later `start()` returns that cached promise without
+ *   launching the server again;
+ * - in StartFailed `needsStop()` is false and `stop()` throws;
+ * - `resetFailedStart()` stands for the reset done by the real adapter.
+ */
 class FakeClient implements RestartableClient {
   events: string[] = [];
   failStartTimes = 0;
   failStopTimes = 0;
-  running = true;
+  state: 'running' | 'stopped' | 'startFailed' = 'running';
+  private onStart: Promise<void> | undefined = Promise.resolve();
   constructor(private readonly executable: ServerExecutable) { }
+  get running(): boolean {
+    return this.state === 'running';
+  }
+  /** Puts the client in the stopped state (no cached start). */
+  setStopped(): void {
+    this.state = 'stopped';
+    this.onStart = undefined;
+  }
   isRunning(): boolean {
-    return this.running;
+    return this.state === 'running';
   }
   needsStop(): boolean {
-    return this.running;
+    return this.state === 'running';
   }
   async stop(): Promise<void> {
     this.events.push('stop');
-    if (this.failStopTimes > 0) {
-      this.failStopTimes--;
+    if (this.failStopTimes > 0 || this.state !== 'running') {
+      if (this.failStopTimes > 0) {
+        this.failStopTimes--;
+      }
       // vscode-languageclient throws this when the client is not running
       // (e.g. StartFailed after a failed start, or already stopped)
-      throw new Error("Client is not running and can't be stopped.");
+      throw new Error(`Client is not running and can't be stopped. It's current state is: ${this.state}`);
     }
-    this.running = false;
+    this.setStopped();
   }
-  async start(): Promise<void> {
+  start(): Promise<void> {
+    if (this.onStart !== undefined) {
+      // already running, or the cached rejection of a failed start
+      return this.onStart;
+    }
     // record which executable the client would spawn at start time
     this.events.push(`start:${this.executable.command}`);
     if (this.failStartTimes > 0) {
       this.failStartTimes--;
-      this.running = false;
-      throw new Error('spawn failed');
+      this.state = 'startFailed';
+      this.onStart = Promise.reject(new Error('spawn failed'));
+      this.onStart.catch(() => undefined);
+    } else {
+      this.state = 'running';
+      this.onStart = Promise.resolve();
     }
-    this.running = true;
+    return this.onStart;
+  }
+  resetFailedStart(): void {
+    if (this.state === 'startFailed') {
+      this.onStart = undefined;
+    }
   }
 }
 
@@ -101,24 +133,54 @@ suite('ServerRestarter (xml.server.preferBinary change)', function () {
   });
 
   test('rollback still starts the previous server after a failed start (StartFailed state)', async function () {
-    const { live, client, restarter } = setup(async () => BINARY);
+    const { live, client, errors, restarter } = setup(async () => BINARY);
     client.failStartTimes = 1;
-    // vscode-languageclient in StartFailed state: needsStop() is false and
-    // stop() throws "Client is not running and can't be stopped", so the
-    // rollback must not depend on stop() succeeding before start().
-    const originalStop = client.stop.bind(client);
-    let stopCalls = 0;
-    client.stop = async () => {
-      stopCalls++;
-      if (stopCalls > 1) {
-        throw new Error("Client is not running and can't be stopped. It's current state is: startFailed");
-      }
-      return originalStop();
-    };
+    // vscode-languageclient in StartFailed state: needsStop() is false, stop()
+    // throws and start() returns the cached rejection unless the failed client
+    // is reset first, so the rollback must reset it before start().
     assert.strictEqual(await restarter.restartIfExecutableChanged(), false);
     assert.strictEqual(live.command, JAVA.command);
     assert.deepStrictEqual(client.events, ['stop', 'start:/server/lemminx-linux', 'start:/jdk/bin/java']);
     assert.strictEqual(client.running, true);
+    assert.strictEqual(errors.length, 1);
+  });
+
+  test('a later toggle recovers after both the new server and the rollback failed to start', async function () {
+    const { live, client, errors, restarter } = setup(async () => BINARY);
+    client.failStartTimes = 2;
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), false);
+    assert.strictEqual(errors.length, 2);
+    assert.strictEqual(client.state, 'startFailed');
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), true);
+    assert.strictEqual(live.command, BINARY.command);
+    assert.deepStrictEqual(client.events,
+      ['stop', 'start:/server/lemminx-linux', 'start:/jdk/bin/java', 'start:/server/lemminx-linux']);
+    assert.strictEqual(client.running, true);
+  });
+
+  test('notifies after every successful start, including a successful rollback', async function () {
+    const live: ServerExecutable = { ...JAVA, args: [...JAVA.args] };
+    const client = new FakeClient(live);
+    let started = 0;
+    const restarter = new ServerRestarter(live, async () => BINARY, client, () => { }, undefined, () => { started++; });
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), true);
+    assert.strictEqual(started, 1);
+
+    const live2: ServerExecutable = { ...JAVA, args: [...JAVA.args] };
+    const client2 = new FakeClient(live2);
+    client2.failStartTimes = 1;
+    let started2 = 0;
+    const restarter2 = new ServerRestarter(live2, async () => BINARY, client2, () => { }, undefined, () => { started2++; });
+    assert.strictEqual(await restarter2.restartIfExecutableChanged(), false);
+    assert.strictEqual(started2, 1, 'rollback start');
+
+    const live3: ServerExecutable = { ...JAVA, args: [...JAVA.args] };
+    const client3 = new FakeClient(live3);
+    client3.failStartTimes = 2;
+    let started3 = 0;
+    const restarter3 = new ServerRestarter(live3, async () => BINARY, client3, () => { }, undefined, () => { started3++; });
+    assert.strictEqual(await restarter3.restartIfExecutableChanged(), false);
+    assert.strictEqual(started3, 0, 'no successful start');
   });
 
   test('suppresses crash auto-restart during the controlled restart, including rollback', async function () {
@@ -158,8 +220,7 @@ suite('ServerRestarter (xml.server.preferBinary change)', function () {
 
   test('still switches when the current server is not running (stop() throws)', async function () {
     const { live, client, restarter } = setup(async () => BINARY);
-    client.running = false;
-    client.failStopTimes = 1;
+    client.setStopped();
     assert.strictEqual(await restarter.restartIfExecutableChanged(), true);
     assert.strictEqual(live.command, BINARY.command);
     assert.deepStrictEqual(client.events, ['start:/server/lemminx-linux']);
@@ -168,7 +229,6 @@ suite('ServerRestarter (xml.server.preferBinary change)', function () {
   test('does not switch when the current server could not be stopped', async function () {
     const { live, client, errors, restarter } = setup(async () => BINARY);
     client.failStopTimes = 1;
-    client.running = true;
     assert.strictEqual(await restarter.restartIfExecutableChanged(), false);
     assert.strictEqual(live.command, JAVA.command);
     assert.deepStrictEqual(client.events, ['stop']);
