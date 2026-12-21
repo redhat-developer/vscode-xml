@@ -14,15 +14,17 @@ import * as os from 'os';
 import * as path from 'path';
 import { ExtensionContext, Uri, window, workspace } from 'vscode';
 import { Executable, LanguageClient, LanguageClientOptions, NotificationType, State } from 'vscode-languageclient/node';
-import { getLanguageClientOptions, resetFailedStart, toRestartableClient, waitForPendingStop } from '../client/xmlClient';
-import { stopClientOnDeactivation } from '../server/serverRestart';
+import { setAutoRestartSuppressed } from '../client/clientErrorHandler';
+import { getLanguageClientOptions, resetFailedStart, stopLanguageClientOnDeactivation, toRestartableClient, waitForPendingStop } from '../client/xmlClient';
+import { ServerRestarter, stopClientOnDeactivation } from '../server/serverRestart';
 import { RequirementsData } from '../server/requirements';
 import { ExternalXmlSettings } from '../settings/externalXmlSettings';
 
 /**
  * A minimal language server over stdio, run with the extension host's runtime.
  * argv: <pidfile> <mode>; appends its pid to <pidfile> (one line per launch); mode `fail-initialize` answers `initialize` with an
- * error and keeps running; mode `ask-config:<uri>` asks the client for
+ * error and keeps running; mode `hang-initialize` never answers `initialize`
+ * (a server stuck in its startup); mode `ask-config:<uri>` asks the client for
  * `xml.format.tabSize` of <uri> once initialized and sends the answer back
  * in a `test/configuration` notification.
  */
@@ -38,6 +40,9 @@ function send(message) {
 }
 function handle(message) {
   if (message.method === 'initialize') {
+    if (mode === 'hang-initialize') {
+      return;
+    }
     if (mode === 'fail-initialize') {
       send({ id: message.id, error: { code: -32603, message: 'initialize failed on purpose' } });
     } else {
@@ -209,6 +214,78 @@ suite('stopping and deactivation with a real client', function () {
       assert.notStrictEqual(client.state, State.Running);
       assert.ok(await waitFor(() => !isAlive(failedPid)), 'the server that failed to initialize should be terminated');
     } finally {
+      await client.dispose().catch(() => undefined);
+    }
+  });
+});
+
+suite('a start that never completes (real client)', function () {
+
+  /** The XML error handler, which auto-restarts a closed server unless that is suppressed. */
+  function xmlErrorHandlerOptions(dir: string): LanguageClientOptions {
+    const context = { globalStorageUri: Uri.file(dir), storageUri: Uri.file(dir), subscriptions: [] } as unknown as ExtensionContext;
+    const xmlOptions = getLanguageClientOptions(path.join(dir, 'lemminx.log'), new ExternalXmlSettings(), {} as RequirementsData, context);
+    return { documentSelector: [], errorHandler: xmlOptions.errorHandler };
+  }
+
+  /** Starts a server that never answers `initialize`, e.g. a crash auto-restart that hangs. */
+  async function startHung(client: LanguageClient, pidfile: string): Promise<number> {
+    client.start().catch(() => undefined);
+    assert.ok(await waitFor(() => fs.existsSync(pidfile) && readPids(pidfile).length === 1), 'the hung server should be launched');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.strictEqual(client.state, State.Starting);
+    return readPids(pidfile)[0];
+  }
+
+  test('a switch during a hung start terminates that server and starts the new one, with no other launch', async function () {
+    this.timeout(30000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xml-hung-switch-test-'));
+    const script = writeFakeServer(dir);
+    const hungPidfile = path.join(dir, 'hung.pid');
+    const okPidfile = path.join(dir, 'ok.pid');
+    const executable = fakeServerExecutable(script, hungPidfile, 'hang-initialize');
+    const client = new LanguageClient('xml-hung-test', 'XML hung start test', executable, xmlErrorHandlerOptions(dir));
+    const errors: string[] = [];
+    const restarter = new ServerRestarter(executable, async () => fakeServerExecutable(script, okPidfile, 'ok'),
+      toRestartableClient(client), message => errors.push(message), setAutoRestartSuppressed, 500);
+    try {
+      const hungPid = await startHung(client, hungPidfile);
+      const started = Date.now();
+      assert.strictEqual(await restarter.restartIfExecutableChanged(), true, errors.join());
+      assert.ok(Date.now() - started < 10000, `took ${Date.now() - started} ms`);
+      assert.strictEqual(client.state, State.Running);
+      assert.ok(await waitFor(() => !isAlive(hungPid)), 'the hung server should be terminated');
+      // the closed hung server must not be auto-restarted, nor the running one disturbed
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      assert.strictEqual(client.state, State.Running);
+      assert.strictEqual(readPids(hungPidfile).length, 1, 'the hung server should not have been relaunched');
+      assert.strictEqual(readPids(okPidfile).length, 1, 'the new server should have been launched once');
+      assert.deepStrictEqual(errors, []);
+    } finally {
+      await restarter.dispose();
+      setAutoRestartSuppressed(false);
+      await client.dispose().catch(() => undefined);
+    }
+  });
+
+  test('deactivation during a hung start terminates that server within the bound, without throwing or relaunching it', async function () {
+    this.timeout(30000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xml-hung-deactivate-test-'));
+    const script = writeFakeServer(dir);
+    const pidfile = path.join(dir, 'hung.pid');
+    const client = new LanguageClient('xml-hung-test', 'XML hung start test', fakeServerExecutable(script, pidfile, 'hang-initialize'), xmlErrorHandlerOptions(dir));
+    try {
+      const hungPid = await startHung(client, pidfile);
+      const started = Date.now();
+      await stopLanguageClientOnDeactivation(client, 500);
+      assert.ok(Date.now() - started < 10000, `took ${Date.now() - started} ms`);
+      assert.notStrictEqual(client.state, State.Starting);
+      assert.ok(await waitFor(() => !isAlive(hungPid)), 'the hung server should be terminated');
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      assert.strictEqual(readPids(pidfile).length, 1, 'the hung server should not have been auto-restarted');
+      assert.notStrictEqual(client.state, State.Running);
+    } finally {
+      setAutoRestartSuppressed(false);
       await client.dispose().catch(() => undefined);
     }
   });

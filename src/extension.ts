@@ -19,12 +19,12 @@ import { getXmlExtensionApiImplementation } from './api/xmlExtensionApiImplement
 import { cleanUpHeapDumps, setAutoRestartSuppressed } from './client/clientErrorHandler';
 import { getIndentationRules } from './client/indentation';
 import { activateXmlEncodingDetection } from './client/xmlEncoding';
-import { XML_SUPPORTED_LANGUAGE_IDS, startLanguageClient, toRestartableClient } from './client/xmlClient';
+import { XML_SUPPORTED_LANGUAGE_IDS, startLanguageClient, stopLanguageClientOnDeactivation, toRestartableClient } from './client/xmlClient';
 import { suggestWorkspaceIndexIfNeeded } from './client/workspaceIndexSuggestion';
 import { registerClientOnlyCommands } from './commands/registerCommands';
 import { collectXmlJavaExtensions } from './plugin';
 import * as requirements from './server/requirements';
-import { ServerRestarter, stopClientOnDeactivation } from './server/serverRestart';
+import { ServerRestarter } from './server/serverRestart';
 import { prepareExecutable } from './server/serverStarter';
 import { ExternalXmlSettings } from "./settings/externalXmlSettings";
 import { getXMLConfiguration } from './settings/settings';
@@ -136,6 +136,6 @@ export async function deactivate(): Promise<void> {
     const client = languageClient;
     languageClient = undefined;
     // the client may be starting, stopping, or have failed to start, where `stop()` throws
-    await stopClientOnDeactivation(toRestartableClient(client));
+    await stopLanguageClientOnDeactivation(client);
   }
 }

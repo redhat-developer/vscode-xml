@@ -9,7 +9,7 @@
  *  Red Hat Inc. - initial API and implementation
  */
 import * as assert from 'assert';
-import { ServerRestarter, RestartableClient, ServerExecutable, stopClientOnDeactivation } from '../server/serverRestart';
+import { DEFAULT_START_WAIT_TIMEOUT_MS, ServerRestarter, RestartableClient, ServerExecutable, stopClientOnDeactivation } from '../server/serverRestart';
 
 const JAVA: ServerExecutable = { command: '/jdk/bin/java', args: ['-cp', 'lemminx.jar'] };
 const BINARY: ServerExecutable = { command: '/server/lemminx-linux', args: [] };
@@ -25,7 +25,7 @@ const BINARY: ServerExecutable = { command: '/server/lemminx-linux', args: [] };
  *   unless the client is running; a failing `stop()` still ends stopped;
  * - while stopping, `needsStop()` is false, `start()` throws and `stop()`
  *   returns the pending stop;
- * - `resetFailedStart()` and `waitForStop()` stand for the real adapter.
+ * - `resetFailedStart()`, `waitForStop()` and `abortStart()` stand for the real adapter.
  */
 class FakeClient implements RestartableClient {
   events: string[] = [];
@@ -42,6 +42,8 @@ class FakeClient implements RestartableClient {
   state: 'running' | 'stopped' | 'startFailed' | 'starting' | 'stopping' = 'running';
   /** how many times a failed start was reset */
   resets = 0;
+  /** whether `abortStart()` fails to terminate the start in progress (e.g. unsupported client internals) */
+  abortFails = false;
   private onStart: Promise<void> | undefined = Promise.resolve();
   private settleStart: ((ok: boolean) => void) | undefined;
   private onStop: Promise<void> | undefined;
@@ -155,6 +157,22 @@ class FakeClient implements RestartableClient {
     this.state = 'running';
     this.onStart = Promise.resolve();
     return this.onStart;
+  }
+  /**
+   * Like the real adapter: terminates the server being started, so that the
+   * start fails, and resets the failed start; or fails and leaves it starting.
+   */
+  async abortStart(): Promise<boolean> {
+    if (this.state !== 'starting') {
+      return true;
+    }
+    this.events.push('abort');
+    if (this.abortFails) {
+      return false;
+    }
+    this.completeStart(false);
+    this.resetFailedStart();
+    return true;
   }
   resetFailedStart(): void {
     if (this.state === 'startFailed') {
@@ -464,6 +482,72 @@ suite('ServerRestarter (xml.server.preferBinary change)', function () {
   });
 });
 
+suite('ServerRestarter with a start that never completes', function () {
+
+  /** short bound for the tests; production uses DEFAULT_START_WAIT_TIMEOUT_MS */
+  const WAIT_MS = 50;
+
+  function setupHung(waitMs = WAIT_MS) {
+    const live: ServerExecutable = { ...JAVA, args: [...JAVA.args] };
+    const client = new FakeClient(live);
+    const errors: string[] = [];
+    const restarter = new ServerRestarter(live, async () => BINARY, client, msg => errors.push(msg), undefined, waitMs);
+    // e.g. a crash auto-restart of the current server whose initialize is never answered
+    client.beginInFlightStart();
+    return { live, client, errors, restarter };
+  }
+
+  test('the default bound for waiting on a start is generous yet finite', function () {
+    assert.ok(DEFAULT_START_WAIT_TIMEOUT_MS >= 30000 && DEFAULT_START_WAIT_TIMEOUT_MS <= 120000, String(DEFAULT_START_WAIT_TIMEOUT_MS));
+  });
+
+  test('a toggle during a hung start aborts it after the bound and switches to the new executable', async function () {
+    const { live, client, errors, restarter } = setupHung();
+    const started = Date.now();
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), true);
+    assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+    assert.strictEqual(live.command, BINARY.command);
+    assert.deepStrictEqual(client.events, ['abort', 'start:/server/lemminx-linux']);
+    assert.strictEqual(client.running, true);
+    assert.deepStrictEqual(errors, []);
+  });
+
+  test('if the hung start cannot be aborted, the executable is kept, an error is reported and the queue settles', async function () {
+    const { live, client, errors, restarter } = setupHung();
+    client.abortFails = true;
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), false);
+    assert.strictEqual(live.command, JAVA.command);
+    assert.deepStrictEqual(client.events, ['abort']);
+    assert.strictEqual(errors.length, 1);
+    assert.ok(errors[0].includes('Please reload VS Code'), errors[0]);
+    // the next toggle runs: here the old start has completed meanwhile
+    client.completeStart();
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), true);
+    assert.strictEqual(live.command, BINARY.command);
+    assert.deepStrictEqual(client.events, ['abort', 'stop', 'start:/server/lemminx-linux']);
+  });
+
+  test('dispose() during a toggle waiting on a hung start settles within the bound', async function () {
+    const { live, client, restarter } = setupHung();
+    client.abortFails = true;
+    const result = restarter.restartIfExecutableChanged();
+    await flush();
+    await restarter.dispose();
+    assert.strictEqual(await result, false);
+    assert.strictEqual(live.command, JAVA.command);
+  });
+
+  test('a start that completes within the bound is not aborted', async function () {
+    const { live, client, restarter } = setupHung(10000);
+    const result = restarter.restartIfExecutableChanged();
+    await flush();
+    client.completeStart();
+    assert.strictEqual(await result, true);
+    assert.strictEqual(live.command, BINARY.command);
+    assert.deepStrictEqual(client.events, ['stop', 'start:/server/lemminx-linux']);
+  });
+});
+
 suite('stopClientOnDeactivation', function () {
 
   test('a running client is stopped', async function () {
@@ -530,5 +614,21 @@ suite('stopClientOnDeactivation', function () {
     await stopClientOnDeactivation(client);
     assert.strictEqual(client.resets, 1);
     assert.strictEqual(live.command, JAVA.command);
+  });
+
+  test('a client whose start never completes is aborted after the bound, without throwing', async function () {
+    const client = new FakeClient({ ...JAVA });
+    client.beginInFlightStart();
+    await stopClientOnDeactivation(client, 50);
+    assert.deepStrictEqual(client.events, ['abort']);
+    assert.notStrictEqual(client.state, 'starting');
+  });
+
+  test('a client whose hung start cannot be aborted is left after the bound, without throwing', async function () {
+    const client = new FakeClient({ ...JAVA });
+    client.beginInFlightStart();
+    client.abortFails = true;
+    await stopClientOnDeactivation(client, 50);
+    assert.deepStrictEqual(client.events, ['abort']);
   });
 });

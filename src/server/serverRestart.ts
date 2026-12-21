@@ -40,25 +40,70 @@ export interface RestartableClient {
    * while the client is stopping); resolves at once if the client is not stopping.
    */
   waitForStop?(): Promise<void>;
+  /**
+   * Aborts a start that is in progress, e.g. one whose server never answers
+   * `initialize`, by terminating the server being started, and makes the client
+   * startable again. Resolves at once with true if the client is not starting.
+   *
+   * @returns true if the client is no longer starting; false if the start
+   *          could not be aborted (the client is then still starting)
+   */
+  abortStart?(): Promise<boolean>;
+}
+
+/**
+ * How long to wait for a start of the server that is already in progress
+ * (e.g. a crash auto-restart) before aborting it, when the server has to be
+ * stopped (switching it, or deactivating).
+ *
+ * `vscode-languageclient` (10.x) puts no time limit on `initialize`, so a server
+ * that never answers it would otherwise block switching, `dispose()` and deactivation
+ * forever. The bound covers launching the server and its `initialize`: LemMinX on
+ * Java usually takes a few seconds, but a cold JVM start with Java extensions on
+ * the classpath on a slow or loaded machine can take much longer, so this is an
+ * order of magnitude above that rather than a tight limit.
+ */
+export const DEFAULT_START_WAIT_TIMEOUT_MS = 60_000;
+
+/**
+ * Waits for the client's start that is in progress, at most `timeoutMs`, then aborts it.
+ * `start()` returns the start in progress while the client is starting.
+ *
+ * @returns true if the start completed (successfully or not) or was aborted;
+ *          false if it is still in progress because it could not be aborted
+ */
+async function waitForStartOrAbort(client: RestartableClient, timeoutMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const settled = client.start().then(() => true, () => true);
+  const timedOut = new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), timeoutMs); });
+  try {
+    if (await Promise.race([settled, timedOut])) {
+      return true;
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  return client.abortStart ? client.abortStart() : false;
 }
 
 /**
  * Stops the client on deactivation, whatever state it is in, without throwing:
  * `stop()` throws unless the client is running (or stopping/stopped).
  * - stopping: waits for that stop;
- * - starting (e.g. a crash auto-restart): waits for that start, then stops;
+ * - starting (e.g. a crash auto-restart): waits for that start, at most
+ *   `startWaitTimeoutMs`, then stops; a start that takes longer is aborted, and one
+ *   that cannot be aborted is left as is (the caller must suppress the crash
+ *   auto-restart, or the aborted server is restarted);
  * - StartFailed (e.g. a failed switch and rollback): resets the failed start,
  *   which disposes its connection and kills its server process.
  */
-export async function stopClientOnDeactivation(client: RestartableClient): Promise<void> {
+export async function stopClientOnDeactivation(client: RestartableClient,
+  startWaitTimeoutMs = DEFAULT_START_WAIT_TIMEOUT_MS): Promise<void> {
   await client.waitForStop?.();
-  if (client.needsStop?.() && client.isRunning && !client.isRunning()) {
-    try {
-      // starting: start() returns the in-flight start
-      await client.start();
-    } catch {
-      // the in-flight start failed: reset below
-    }
+  if (client.needsStop?.() && client.isRunning && !client.isRunning()
+    && !await waitForStartOrAbort(client, startWaitTimeoutMs)) {
+    // still starting: stop() would throw
+    return;
   }
   if (client.needsStop?.() ?? true) {
     try {
@@ -118,13 +163,16 @@ export class ServerRestarter {
    * @param setAutoRestartSuppressed suppresses the error handler's crash auto-restart
    *        while a controlled restart is in flight, so it cannot race the rollback
    *        by restarting the (possibly broken) new server on its own
+   * @param startWaitTimeoutMs how long to wait for a start that is in progress
+   *        before aborting it, when the server has to be stopped
    */
   constructor(
     private readonly liveExecutable: ServerExecutable,
     private readonly prepareExecutable: () => Promise<ServerExecutable>,
     private readonly client: RestartableClient,
     private readonly reportError: (message: string) => void,
-    private readonly setAutoRestartSuppressed?: (suppressed: boolean) => void) {
+    private readonly setAutoRestartSuppressed?: (suppressed: boolean) => void,
+    private readonly startWaitTimeoutMs = DEFAULT_START_WAIT_TIMEOUT_MS) {
   }
 
   /**
@@ -186,8 +234,9 @@ export class ServerRestarter {
    * client is not running (e.g. StartFailed after a failed start, already
    * stopped, or still starting), so a stopped client is skipped via
    * `needsStop()`, and a start that is in flight (e.g. a crash auto-restart)
-   * is awaited first: `start()` then returns that in-flight start. Any
-   * remaining failure is left for the caller to detect.
+   * is awaited first, at most `startWaitTimeoutMs`, then aborted. Any
+   * remaining failure (e.g. a start that could not be aborted) is left for
+   * the caller to detect.
    */
   private async stopIfNeeded(): Promise<void> {
     if (this.isKnownStopped()) {
@@ -195,10 +244,9 @@ export class ServerRestarter {
     }
     if (this.client.needsStop?.() && this.client.isRunning && !this.client.isRunning()) {
       // starting: wait for that start (start() returns it) before stopping
-      try {
-        await this.client.start();
-      } catch {
-        // the in-flight start failed: nothing to stop
+      if (!await waitForStartOrAbort(this.client, this.startWaitTimeoutMs)) {
+        // still starting: stop() would throw
+        return;
       }
       if (this.isKnownStopped()) {
         return;
