@@ -82,23 +82,25 @@ export class ServerRestarter {
    * @param setAutoRestartSuppressed suppresses the error handler's crash auto-restart
    *        while a controlled restart is in flight, so it cannot race the rollback
    *        by restarting the (possibly broken) new server on its own
-   * @param onServerStarted called after every successful start of the server
-   *        (the new one or, after a failed start, the restored previous one),
-   *        e.g. to re-register client request handlers that the client's
-   *        built-in features override on each start
    */
   constructor(
     private readonly liveExecutable: ServerExecutable,
     private readonly prepareExecutable: () => Promise<ServerExecutable>,
     private readonly client: RestartableClient,
     private readonly reportError: (message: string) => void,
-    private readonly setAutoRestartSuppressed?: (suppressed: boolean) => void,
-    private readonly onServerStarted?: () => void) {
+    private readonly setAutoRestartSuppressed?: (suppressed: boolean) => void) {
   }
 
-  /** Prevents any queued or in-flight restart from (re)starting the server, e.g. on deactivation. */
-  public dispose(): void {
+  /**
+   * Prevents any queued restart from running, e.g. on deactivation.
+   * A restart that is in flight stops the server it started.
+   *
+   * @returns a promise that resolves once no restart is in flight anymore,
+   *          so that the caller can then stop the client safely
+   */
+  public dispose(): Promise<void> {
     this.disposed = true;
+    return this.queue.then(() => undefined);
   }
 
   /**
@@ -120,20 +122,43 @@ export class ServerRestarter {
     return this.disposed || generation !== this.generation;
   }
 
+  /** Whether the client is still starting or running (as far as it tells). */
+  private isStartingOrRunning(): boolean {
+    return this.client.needsStop?.() ?? this.client.isRunning?.() ?? false;
+  }
+
+  /** Whether the client is known not to need a stop (e.g. stopped, or StartFailed). */
+  private isKnownStopped(): boolean {
+    return this.client.needsStop !== undefined && !this.client.needsStop();
+  }
+
   /**
-   * Stops the client if it is running. `stop()` throws when the client is not
-   * running (e.g. StartFailed after a failed start, or already stopped), so
-   * that case is skipped via `needsStop()` and any remaining failure is left
-   * for the caller to detect via `isRunning()`.
+   * Stops the client if it is starting or running. `stop()` throws when the
+   * client is not running (e.g. StartFailed after a failed start, already
+   * stopped, or still starting), so a stopped client is skipped via
+   * `needsStop()`, and a start that is in flight (e.g. a crash auto-restart)
+   * is awaited first: `start()` then returns that in-flight start. Any
+   * remaining failure is left for the caller to detect.
    */
   private async stopIfNeeded(): Promise<void> {
-    if (this.client.needsStop && !this.client.needsStop()) {
+    if (this.isKnownStopped()) {
       return;
+    }
+    if (this.client.needsStop?.() && this.client.isRunning && !this.client.isRunning()) {
+      // starting: wait for that start (start() returns it) before stopping
+      try {
+        await this.client.start();
+      } catch {
+        // the in-flight start failed: nothing to stop
+      }
+      if (this.isKnownStopped()) {
+        return;
+      }
     }
     try {
       await this.client.stop();
     } catch {
-      // fall through: callers check isRunning() / attempt start() anyway
+      // fall through: callers check isStartingOrRunning() / attempt start() anyway
     }
   }
 
@@ -141,16 +166,31 @@ export class ServerRestarter {
    * Starts the client, first resetting it if its previous start failed,
    * so that `start()` actually launches the server instead of returning
    * the cached rejection of that failed start.
+   *
+   * @throws if the server could not be started, including when it exited
+   *         during startup: with the crash auto-restart suppressed, the
+   *         client then ends up not running although `start()` resolved
    */
   private async startClient(): Promise<void> {
     this.client.resetFailedStart?.();
     await this.client.start();
-    try {
-      this.onServerStarted?.();
-    } catch (e) {
-      // the server did start: do not turn this into a failed start / rollback
-      this.reportError(`The XML language server was restarted, but setting it up failed: ${errorMessage(e)}. Please reload VS Code.`);
+    if (this.client.isRunning && !this.client.isRunning()) {
+      throw new Error('the server exited during startup');
     }
+  }
+
+  /**
+   * After a start, stops the server again if the restarter was disposed meanwhile
+   * (e.g. on deactivation), so that no server is left running unattended.
+   *
+   * @returns true if the restarter was disposed
+   */
+  private async stopIfDisposed(): Promise<boolean> {
+    if (!this.disposed) {
+      return false;
+    }
+    await this.stopIfNeeded();
+    return true;
   }
 
   private async doRestart(generation: number): Promise<boolean> {
@@ -174,14 +214,14 @@ export class ServerRestarter {
       if (this.disposed) {
         return false;
       }
-      if (this.client.isRunning?.()) {
+      if (this.isStartingOrRunning()) {
         this.reportError('Could not stop the current XML language server, so it was not switched. Please reload VS Code to apply this change.');
         return false;
       }
       replaceExecutable(this.liveExecutable, next);
       try {
         await this.startClient();
-        return true;
+        return !await this.stopIfDisposed();
       } catch (e) {
         this.reportError(`Failed to restart the XML language server: ${errorMessage(e)}. Reverting to the previous server.`);
         replaceExecutable(this.liveExecutable, previous);
@@ -195,6 +235,7 @@ export class ServerRestarter {
         await this.stopIfNeeded();
         try {
           await this.startClient();
+          await this.stopIfDisposed();
         } catch (e2) {
           this.reportError(`Failed to restore the previous XML language server: ${errorMessage(e2)}. Please reload VS Code.`);
         }

@@ -9,10 +9,101 @@
  *  Red Hat Inc. - initial API and implementation
  */
 import * as assert from 'assert';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { Executable, LanguageClient, State } from 'vscode-languageclient/node';
-import { resetFailedStart } from '../client/xmlClient';
+import { ExtensionContext, Uri, window, workspace } from 'vscode';
+import { Executable, LanguageClient, LanguageClientOptions, NotificationType, State } from 'vscode-languageclient/node';
+import { getLanguageClientOptions, resetFailedStart } from '../client/xmlClient';
+import { RequirementsData } from '../server/requirements';
+import { ExternalXmlSettings } from '../settings/externalXmlSettings';
+
+/**
+ * A minimal language server over stdio, run with the extension host's runtime.
+ * argv: <pidfile> <mode>; appends its pid to <pidfile> (one line per launch); mode `fail-initialize` answers `initialize` with an
+ * error and keeps running; mode `ask-config:<uri>` asks the client for
+ * `xml.format.tabSize` of <uri> once initialized and sends the answer back
+ * in a `test/configuration` notification.
+ */
+const FAKE_SERVER = `
+const fs = require('fs');
+const [pidfile, mode] = process.argv.slice(2);
+fs.appendFileSync(pidfile, process.pid + '\\n');
+let buffer = Buffer.alloc(0);
+function send(message) {
+  const body = Buffer.from(JSON.stringify(Object.assign({ jsonrpc: '2.0' }, message)), 'utf8');
+  process.stdout.write('Content-Length: ' + body.length + '\\r\\n\\r\\n');
+  process.stdout.write(body);
+}
+function handle(message) {
+  if (message.method === 'initialize') {
+    if (mode === 'fail-initialize') {
+      send({ id: message.id, error: { code: -32603, message: 'initialize failed on purpose' } });
+    } else {
+      send({ id: message.id, result: { capabilities: {} } });
+    }
+  } else if (message.method === 'initialized' && mode.startsWith('ask-config:')) {
+    send({ id: 'cfg', method: 'workspace/configuration', params: { items: [{ scopeUri: mode.substring('ask-config:'.length), section: 'xml.format.tabSize' }] } });
+  } else if (message.id === 'cfg') {
+    send({ method: 'test/configuration', params: { result: message.result } });
+  } else if (message.method === 'shutdown') {
+    send({ id: message.id, result: null });
+  } else if (message.method === 'exit') {
+    process.exit(0);
+  }
+}
+process.stdin.on('data', chunk => {
+  buffer = Buffer.concat([buffer, chunk]);
+  for (;;) {
+    const headerEnd = buffer.indexOf('\\r\\n\\r\\n');
+    if (headerEnd < 0) { return; }
+    const length = Number(/Content-Length: (\\d+)/i.exec(buffer.subarray(0, headerEnd).toString())[1]);
+    if (buffer.length < headerEnd + 4 + length) { return; }
+    const body = buffer.subarray(headerEnd + 4, headerEnd + 4 + length).toString('utf8');
+    buffer = buffer.subarray(headerEnd + 4 + length);
+    handle(JSON.parse(body));
+  }
+});
+process.stdin.on('end', () => process.exit(0));
+`;
+
+function writeFakeServer(dir: string): string {
+  const script = path.join(dir, 'fake-server.js');
+  fs.writeFileSync(script, FAKE_SERVER);
+  return script;
+}
+
+function fakeServerExecutable(script: string, pidfile: string, mode: string): Executable {
+  return {
+    command: process.execPath,
+    args: [script, pidfile, mode],
+    options: { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }
+  };
+}
+
+function readPids(pidfile: string): number[] {
+  return fs.readFileSync(pidfile, 'utf8').split('\n').filter(line => line.trim()).map(Number);
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function waitFor(condition: () => boolean, timeoutMs = 5000): Promise<boolean> {
+  const end = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > end) {
+      return false;
+    }
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  return true;
+}
 
 suite('resetFailedStart (vscode-languageclient StartFailed state)', function () {
 
@@ -43,6 +134,75 @@ suite('resetFailedStart (vscode-languageclient StartFailed state)', function () 
       resetFailedStart(client);
       await assert.rejects(client.start());
       assert.ok(launches > afterFirst, 'start() after resetFailedStart() should launch the server again');
+    } finally {
+      await client.dispose().catch(() => undefined);
+    }
+  });
+
+  test('a server that failed to initialize cannot later tear down the restarted server', async function () {
+    this.timeout(30000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xml-reset-test-'));
+    const script = writeFakeServer(dir);
+    const failedPidfile = path.join(dir, 'failed.pid');
+    const executable = fakeServerExecutable(script, failedPidfile, 'fail-initialize');
+    const client = new LanguageClient('xml-reset-test', 'XML reset test', executable, { documentSelector: [] });
+    try {
+      await assert.rejects(client.start());
+      assert.strictEqual(client.state, State.StartFailed);
+      const failedPid = readPids(failedPidfile)[0];
+
+      // switch to a working server right away, as the restarter does by updating the executable in place
+      const okPidfile = path.join(dir, 'ok.pid');
+      executable.args = [script, okPidfile, 'ok'];
+      resetFailedStart(client);
+      await client.start();
+      assert.strictEqual(client.state, State.Running);
+
+      // vscode-languageclient terminates the failed server ~2s after the failed start;
+      // its connection closing must not affect the running client
+      assert.ok(await waitFor(() => !isAlive(failedPid)), 'the server that failed to initialize should be terminated');
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      assert.strictEqual(client.state, State.Running);
+      assert.strictEqual(readPids(okPidfile).length, 1, 'no other server should have been launched');
+      assert.strictEqual(readPids(failedPidfile).length, 1, 'the failed server should not have been relaunched');
+    } finally {
+      await client.dispose().catch(() => undefined);
+    }
+  });
+});
+
+suite('workspace/configuration handler', function () {
+
+  test('resolves the active editor indentation, also after the server restarted', async function () {
+    this.timeout(30000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xml-config-test-'));
+    const script = writeFakeServer(dir);
+    const xmlFile = path.join(dir, 'test.xml');
+    fs.writeFileSync(xmlFile, '<root/>');
+    const document = await workspace.openTextDocument(Uri.file(xmlFile));
+    const editor = await window.showTextDocument(document);
+    // an indentation that no setting resolves to
+    editor.options = { tabSize: 7, insertSpaces: true };
+
+    const context = { globalStorageUri: Uri.file(dir), storageUri: Uri.file(dir), subscriptions: [] } as unknown as ExtensionContext;
+    const xmlOptions = getLanguageClientOptions(path.join(dir, 'lemminx.log'), new ExternalXmlSettings(), {} as RequirementsData, context);
+    const options: LanguageClientOptions = {
+      documentSelector: [],
+      middleware: { workspace: { configuration: xmlOptions.middleware?.workspace?.configuration } }
+    };
+    const executable = fakeServerExecutable(script, path.join(dir, 'server.pid'), `ask-config:${document.uri.toString()}`);
+    const client = new LanguageClient('xml-config-test', 'XML configuration test', executable, options);
+    const answers: unknown[][] = [];
+    client.onNotification(new NotificationType<{ result: unknown[] }>('test/configuration'), params => { answers.push(params.result); });
+    try {
+      await client.start();
+      assert.ok(await waitFor(() => answers.length === 1), 'the server should get an answer');
+      assert.deepStrictEqual(answers[0], [7]);
+
+      await client.stop();
+      await client.start();
+      assert.ok(await waitFor(() => answers.length === 2), 'the restarted server should get an answer');
+      assert.deepStrictEqual(answers[1], [7], 'the handler should survive a restart of the server');
     } finally {
       await client.dispose().catch(() => undefined);
     }

@@ -1,6 +1,6 @@
 import { TelemetryEvent } from '@redhat-developer/vscode-redhat-telemetry/lib';
 import { commands, ExtensionContext, extensions, Position, TextDocument, TextEditor, Uri, window, workspace } from 'vscode';
-import { Command, ConfigurationParams, ConfigurationRequest, DidChangeConfigurationNotification, DocumentFilter, ExecuteCommandParams, LanguageClientOptions, MessageType, NotificationType, RequestType, RevealOutputChannelOn, State } from "vscode-languageclient";
+import { Command, ConfigurationParams, DidChangeConfigurationNotification, DocumentFilter, ExecuteCommandParams, LanguageClientOptions, MessageType, NotificationType, RequestType, RevealOutputChannelOn, State } from "vscode-languageclient";
 import { Executable, LanguageClient } from 'vscode-languageclient/node';
 import { registerClientServerCommands } from '../commands/registerCommands';
 import * as ServerCommandConstants from '../commands/serverCommandConstants';
@@ -101,8 +101,6 @@ export async function startLanguageClient(context: ExtensionContext, executable:
     }));
   }
 
-  registerConfigurationHandler(languageClient);
-
   const onDidGrantWorkspaceTrust = (workspace as any).onDidGrantWorkspaceTrust;
   if (onDidGrantWorkspaceTrust !== undefined) {
     context.subscriptions.push(onDidGrantWorkspaceTrust(() => {
@@ -115,46 +113,45 @@ export async function startLanguageClient(context: ExtensionContext, executable:
 }
 
 /**
- * Registers the client's `workspace/configuration` handler, which resolves
+ * Answers the server's `workspace/configuration` requests: resolves
  * `xml.format.insertSpaces`/`xml.format.tabSize` from the active editor and
  * scoped settings with the document's languageId.
  *
- * `vscode-languageclient`'s built-in configuration feature registers its own
- * handler for this request each time the client starts, replacing this one,
- * so this must be called again after every (re)start of the server.
+ * Used as the client's `workspace.configuration` middleware: the client's
+ * built-in configuration feature registers the request handler on every
+ * (re)start of the server, including its crash auto-restart, and delegates
+ * to this middleware.
  */
-export function registerConfigurationHandler(client: LanguageClient): void {
-  client.onRequest(ConfigurationRequest.type, (params: ConfigurationParams) => {
-    const result: any[] = [];
-    const activeEditor: TextEditor | undefined = window.activeTextEditor;
-    for (const item of params.items) {
-      const scopeUri = item.scopeUri ? Uri.parse(item.scopeUri) : undefined;
-      const isActiveDocument = activeEditor && scopeUri
-        && activeEditor.document.uri.toString() === scopeUri.toString();
-      if (isActiveDocument && item.section === "xml.format.insertSpaces") {
-        result.push(activeEditor.options.insertSpaces);
-      } else if (isActiveDocument && item.section === "xml.format.tabSize") {
-        result.push(activeEditor.options.tabSize);
-      } else if (scopeUri) {
-        const doc = workspace.textDocuments.find(
-          d => d.uri.toString() === scopeUri.toString());
-        const scope = doc
-          ? { uri: scopeUri, languageId: doc.languageId }
-          : scopeUri;
-        if (!item.section) {
-          result.push(workspace.getConfiguration(undefined, scope));
-        } else {
-          const lastDot = item.section.lastIndexOf('.');
-          const sectionPrefix = lastDot > 0 ? item.section.substring(0, lastDot) : undefined;
-          const key = lastDot > 0 ? item.section.substring(lastDot + 1) : item.section;
-          result.push(workspace.getConfiguration(sectionPrefix, scope).get(key));
-        }
+function resolveConfiguration(params: ConfigurationParams): unknown[] {
+  const result: any[] = [];
+  const activeEditor: TextEditor | undefined = window.activeTextEditor;
+  for (const item of params.items) {
+    const scopeUri = item.scopeUri ? Uri.parse(item.scopeUri) : undefined;
+    const isActiveDocument = activeEditor && scopeUri
+      && activeEditor.document.uri.toString() === scopeUri.toString();
+    if (isActiveDocument && item.section === "xml.format.insertSpaces") {
+      result.push(activeEditor.options.insertSpaces);
+    } else if (isActiveDocument && item.section === "xml.format.tabSize") {
+      result.push(activeEditor.options.tabSize);
+    } else if (scopeUri) {
+      const doc = workspace.textDocuments.find(
+        d => d.uri.toString() === scopeUri.toString());
+      const scope = doc
+        ? { uri: scopeUri, languageId: doc.languageId }
+        : scopeUri;
+      if (!item.section) {
+        result.push(workspace.getConfiguration(undefined, scope));
       } else {
-        result.push(workspace.getConfiguration().get(item.section));
+        const lastDot = item.section.lastIndexOf('.');
+        const sectionPrefix = lastDot > 0 ? item.section.substring(0, lastDot) : undefined;
+        const key = lastDot > 0 ? item.section.substring(lastDot + 1) : item.section;
+        result.push(workspace.getConfiguration(sectionPrefix, scope).get(key));
       }
+    } else {
+      result.push(workspace.getConfiguration().get(item.section));
     }
-    return result;
-  });
+  }
+  return result;
 }
 
 /**
@@ -164,20 +161,46 @@ export function registerConfigurationHandler(client: LanguageClient): void {
  * keeps the rejected start promise and returns it from every later `start()`
  * without launching the server, and offers no public way to reset that state
  * (`stop()` throws in StartFailed). This clears that cached promise.
- * If the client's internals change, this is a no-op and `start()` keeps
- * failing, which callers report to the user.
+ *
+ * When the server answered `initialize` with an error, the client also keeps
+ * the connection to that server (its own `stop()` fails while starting), and
+ * that connection closing later would be handled as a crash of the server that
+ * is running by then. So the stale connection is disposed (a disposed
+ * connection reports no close) and its server process, if still known, is
+ * terminated.
+ *
+ * If the client's internals change, this only logs a warning and `start()`
+ * keeps failing, which callers report to the user.
  */
 export function resetFailedStart(client: LanguageClient): void {
   if (client.state !== State.StartFailed) {
     return;
   }
-  const internal = client as unknown as { _onStart?: Promise<void> };
-  if ('_onStart' in internal) {
-    internal._onStart = undefined;
+  const internal = client as unknown as {
+    _onStart?: Promise<void>;
+    _connection?: { dispose(): void };
+    _serverProcess?: { kill(): boolean };
+  };
+  if (!('_onStart' in internal)) {
+    client.warn('Cannot reset the failed start of the XML language server: unsupported vscode-languageclient version.', undefined, false);
+    return;
   }
+  try {
+    internal._connection?.dispose();
+  } catch {
+    // the connection may already be closed
+  }
+  internal._connection = undefined;
+  try {
+    internal._serverProcess?.kill();
+  } catch {
+    // the process may already be gone
+  }
+  internal._serverProcess = undefined;
+  internal._onStart = undefined;
 }
 
-function getLanguageClientOptions(
+export function getLanguageClientOptions(
   logfile: string,
   externalXmlSettings: ExternalXmlSettings,
   requirementsData: RequirementsData,
@@ -212,6 +235,7 @@ function getLanguageClientOptions(
     },
     middleware: {
       workspace: {
+        configuration: (params: ConfigurationParams) => resolveConfiguration(params),
         didChangeConfiguration: () => {
           const result = languageClient.sendNotification(DidChangeConfigurationNotification.type, { settings: getXMLSettings(requirementsData.java_home, logfile, externalXmlSettings) });
           onConfigurationChange();

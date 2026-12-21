@@ -18,7 +18,7 @@ import { getXmlExtensionApiImplementation } from './api/xmlExtensionApiImplement
 import { cleanUpHeapDumps, setAutoRestartSuppressed } from './client/clientErrorHandler';
 import { getIndentationRules } from './client/indentation';
 import { activateXmlEncodingDetection } from './client/xmlEncoding';
-import { XML_SUPPORTED_LANGUAGE_IDS, registerConfigurationHandler, resetFailedStart, startLanguageClient } from './client/xmlClient';
+import { XML_SUPPORTED_LANGUAGE_IDS, resetFailedStart, startLanguageClient } from './client/xmlClient';
 import { suggestWorkspaceIndexIfNeeded } from './client/workspaceIndexSuggestion';
 import { registerClientOnlyCommands } from './commands/registerCommands';
 import { collectXmlJavaExtensions } from './plugin';
@@ -30,6 +30,7 @@ import { getXMLConfiguration } from './settings/settings';
 import * as Telemetry from './telemetry';
 
 let languageClient: LanguageClient;
+let activeServerRestarter: ServerRestarter | undefined;
 
 export async function activate(context: ExtensionContext): Promise<XMLExtensionApi> {
 
@@ -113,11 +114,9 @@ export async function activate(context: ExtensionContext): Promise<XMLExtensionA
       resetFailedStart: () => resetFailedStart(client)
     },
     message => { void window.showErrorMessage(message); },
-    setAutoRestartSuppressed,
-    // the client's built-in configuration feature replaces the custom
-    // `workspace/configuration` handler on each start, so register it again
-    () => registerConfigurationHandler(client));
+    setAutoRestartSuppressed);
   serverRestarterRef.current = serverRestarter;
+  activeServerRestarter = serverRestarter;
   context.subscriptions.push(serverRestarter);
   if (restartPending) {
     void serverRestarter.restartIfExecutableChanged();
@@ -129,6 +128,10 @@ export async function activate(context: ExtensionContext): Promise<XMLExtensionA
 }
 
 export async function deactivate(): Promise<void> {
+  // let an in-flight server restart finish (it stops the server it started once disposed)
+  // before stopping the client, which cannot be stopped while it is starting
+  await activeServerRestarter?.dispose();
+  activeServerRestarter = undefined;
   if (languageClient) {
     await languageClient.stop();
     languageClient = undefined;
