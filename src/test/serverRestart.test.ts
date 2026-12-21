@@ -9,7 +9,7 @@
  *  Red Hat Inc. - initial API and implementation
  */
 import * as assert from 'assert';
-import { ServerRestarter, RestartableClient, ServerExecutable } from '../server/serverRestart';
+import { ServerRestarter, RestartableClient, ServerExecutable, stopClientOnDeactivation } from '../server/serverRestart';
 
 const JAVA: ServerExecutable = { command: '/jdk/bin/java', args: ['-cp', 'lemminx.jar'] };
 const BINARY: ServerExecutable = { command: '/server/lemminx-linux', args: [] };
@@ -23,7 +23,9 @@ const BINARY: ServerExecutable = { command: '/server/lemminx-linux', args: [] };
  *   the client in StartFailed with no cached promise, yet `start()` resolves;
  * - `needsStop()` is true while starting or running, but `stop()` throws
  *   unless the client is running; a failing `stop()` still ends stopped;
- * - `resetFailedStart()` stands for the reset done by the real adapter.
+ * - while stopping, `needsStop()` is false, `start()` throws and `stop()`
+ *   returns the pending stop;
+ * - `resetFailedStart()` and `waitForStop()` stand for the real adapter.
  */
 class FakeClient implements RestartableClient {
   events: string[] = [];
@@ -37,9 +39,13 @@ class FakeClient implements RestartableClient {
   holdNextStart = false;
   /** when the in-flight start completes, a new one (e.g. a crash auto-restart) begins */
   startAgainAfterInFlight = false;
-  state: 'running' | 'stopped' | 'startFailed' | 'starting' = 'running';
+  state: 'running' | 'stopped' | 'startFailed' | 'starting' | 'stopping' = 'running';
+  /** how many times a failed start was reset */
+  resets = 0;
   private onStart: Promise<void> | undefined = Promise.resolve();
   private settleStart: ((ok: boolean) => void) | undefined;
+  private onStop: Promise<void> | undefined;
+  private settleStop: (() => void) | undefined;
   constructor(private readonly executable: ServerExecutable) { }
   get running(): boolean {
     return this.state === 'running';
@@ -74,6 +80,22 @@ class FakeClient implements RestartableClient {
   completeStart(ok = true): void {
     this.settleStart?.(ok);
   }
+  /** Puts the client in the stopping state, e.g. the Restart Language Server command in progress. */
+  beginStopping(): void {
+    this.state = 'stopping';
+    this.onStop = new Promise<void>(resolve => {
+      this.settleStop = () => {
+        this.settleStop = undefined;
+        this.onStop = undefined;
+        this.setStopped();
+        resolve();
+      };
+    });
+  }
+  /** Completes the stop in progress. */
+  completeStop(): void {
+    this.settleStop?.();
+  }
   isRunning(): boolean {
     return this.state === 'running';
   }
@@ -82,9 +104,15 @@ class FakeClient implements RestartableClient {
   }
   async stop(): Promise<void> {
     this.events.push('stop');
+    if (this.state === 'stopping') {
+      return this.onStop;
+    }
+    if (this.state === 'stopped') {
+      return;
+    }
     if (this.state !== 'running') {
       // vscode-languageclient throws this when the client is not running
-      // (starting, StartFailed after a failed start, or already stopped)
+      // (starting, or StartFailed after a failed start)
       throw new Error(`Client is not running and can't be stopped. It's current state is: ${this.state}`);
     }
     if (this.failStopTimes > 0) {
@@ -96,6 +124,9 @@ class FakeClient implements RestartableClient {
     this.setStopped();
   }
   start(): Promise<void> {
+    if (this.state === 'stopping') {
+      return Promise.reject(new Error('Client is currently stopping. Can only restart a full stopped client'));
+    }
     if (this.onStart !== undefined) {
       // starting or running, or the cached rejection of a failed start
       return this.onStart;
@@ -127,8 +158,12 @@ class FakeClient implements RestartableClient {
   }
   resetFailedStart(): void {
     if (this.state === 'startFailed') {
+      this.resets++;
       this.onStart = undefined;
     }
+  }
+  async waitForStop(): Promise<void> {
+    await this.onStop;
   }
 }
 
@@ -280,7 +315,7 @@ suite('ServerRestarter (xml.server.preferBinary change)', function () {
     assert.deepStrictEqual(client.events, ['stop', 'start:/server/lemminx-linux']);
   });
 
-  test('still switches when the current server is not running (stop() throws)', async function () {
+  test('still switches when the current server is not running (stop() is skipped)', async function () {
     const { live, client, restarter } = setup(async () => BINARY);
     client.setStopped();
     assert.strictEqual(await restarter.restartIfExecutableChanged(), true);
@@ -394,5 +429,106 @@ suite('ServerRestarter (xml.server.preferBinary change)', function () {
     assert.deepStrictEqual(results, [false, false, true]);
     assert.strictEqual(calls, 1);
     assert.deepStrictEqual(client.events, ['stop', 'start:/server/lemminx-linux']);
+  });
+
+  test('a toggle while the client is stopping (e.g. Restart Language Server) waits for that stop, then switches', async function () {
+    const { live, client, errors, restarter } = setup(async () => BINARY);
+    client.beginStopping();
+    const result = restarter.restartIfExecutableChanged();
+    await flush();
+    assert.ok(!client.events.some(e => e.startsWith('start:')), 'must not start while stopping: ' + client.events.join());
+    client.completeStop();
+    assert.strictEqual(await result, true);
+    assert.strictEqual(live.command, BINARY.command);
+    assert.deepStrictEqual(client.events, ['start:/server/lemminx-linux']);
+    assert.strictEqual(client.running, true);
+    assert.deepStrictEqual(errors, []);
+  });
+
+  test('once the client is observed running again after a failed switch, an unchanged executable does not restart it', async function () {
+    let next = BINARY;
+    const { client, errors, restarter } = setup(async () => next);
+    client.failStartTimes = 2;
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), false);
+    assert.strictEqual(errors.length, 2);
+    // the server is started again outside the restarter, which observes it running
+    client.resetFailedStart();
+    await client.start();
+    restarter.notifyClientRunning();
+    // later it crashes and is not restarted; reverting the setting must not start it unexpectedly
+    client.setStopped();
+    next = { ...JAVA, args: [...JAVA.args] };
+    const starts = client.events.length;
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), false);
+    assert.strictEqual(client.events.length, starts, client.events.join());
+  });
+});
+
+suite('stopClientOnDeactivation', function () {
+
+  test('a running client is stopped', async function () {
+    const client = new FakeClient({ ...JAVA });
+    await stopClientOnDeactivation(client);
+    assert.deepStrictEqual(client.events, ['stop']);
+    assert.strictEqual(client.state, 'stopped');
+  });
+
+  test('a client whose start failed (StartFailed) does not throw and its failed start is reset', async function () {
+    const client = new FakeClient({ ...JAVA });
+    client.setStopped();
+    client.failStartTimes = 1;
+    await assert.rejects(client.start());
+    assert.strictEqual(client.state, 'startFailed');
+    await stopClientOnDeactivation(client);
+    assert.strictEqual(client.resets, 1);
+  });
+
+  test('a client that is starting (e.g. crash auto-restart) is stopped once the start completes', async function () {
+    const client = new FakeClient({ ...JAVA });
+    client.beginInFlightStart();
+    const done = stopClientOnDeactivation(client);
+    await flush();
+    client.completeStart();
+    await done;
+    assert.strictEqual(client.state, 'stopped');
+  });
+
+  test('a client whose in-flight start fails does not throw and is reset', async function () {
+    const client = new FakeClient({ ...JAVA });
+    client.beginInFlightStart();
+    const done = stopClientOnDeactivation(client);
+    await flush();
+    client.completeStart(false);
+    await done;
+    assert.strictEqual(client.resets, 1);
+  });
+
+  test('a client that is stopping is awaited without throwing', async function () {
+    const client = new FakeClient({ ...JAVA });
+    client.beginStopping();
+    let finished = false;
+    const done = stopClientOnDeactivation(client).then(() => { finished = true; });
+    await flush();
+    assert.strictEqual(finished, false);
+    client.completeStop();
+    await done;
+    assert.strictEqual(client.state, 'stopped');
+  });
+
+  test('deactivation after dispose() during a switch whose new server fails to start', async function () {
+    const live: ServerExecutable = { ...JAVA, args: [...JAVA.args] };
+    const client = new FakeClient(live);
+    const restarter = new ServerRestarter(live, async () => BINARY, client, () => { });
+    client.holdNextStart = true;
+    const result = restarter.restartIfExecutableChanged();
+    await flush();
+    const disposed = restarter.dispose();
+    client.completeStart(false);
+    assert.strictEqual(await result, false);
+    await disposed;
+    assert.strictEqual(client.state, 'startFailed');
+    await stopClientOnDeactivation(client);
+    assert.strictEqual(client.resets, 1);
+    assert.strictEqual(live.command, JAVA.command);
   });
 });

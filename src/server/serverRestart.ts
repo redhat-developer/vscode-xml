@@ -35,6 +35,40 @@ export interface RestartableClient {
    * No-op in any other state.
    */
   resetFailedStart?(): void;
+  /**
+   * Resolves once a stop that is in progress has completed (`start()` throws
+   * while the client is stopping); resolves at once if the client is not stopping.
+   */
+  waitForStop?(): Promise<void>;
+}
+
+/**
+ * Stops the client on deactivation, whatever state it is in, without throwing:
+ * `stop()` throws unless the client is running (or stopping/stopped).
+ * - stopping: waits for that stop;
+ * - starting (e.g. a crash auto-restart): waits for that start, then stops;
+ * - StartFailed (e.g. a failed switch and rollback): resets the failed start,
+ *   which disposes its connection and kills its server process.
+ */
+export async function stopClientOnDeactivation(client: RestartableClient): Promise<void> {
+  await client.waitForStop?.();
+  if (client.needsStop?.() && client.isRunning && !client.isRunning()) {
+    try {
+      // starting: start() returns the in-flight start
+      await client.start();
+    } catch {
+      // the in-flight start failed: reset below
+    }
+  }
+  if (client.needsStop?.() ?? true) {
+    try {
+      await client.stop();
+    } catch {
+      // the client ends stopped even if the shutdown failed or timed out
+    }
+  } else {
+    client.resetFailedStart?.();
+  }
 }
 
 function sameExecutable(a: ServerExecutable, b: ServerExecutable): boolean {
@@ -125,6 +159,14 @@ export class ServerRestarter {
     return run;
   }
 
+  /**
+   * Called when the client is observed running, e.g. after the server was started
+   * again outside the restarter: a previous failed switch no longer needs a retry.
+   */
+  public notifyClientRunning(): void {
+    this.restoreFailed = false;
+  }
+
   private isSuperseded(generation: number): boolean {
     return this.disposed || generation !== this.generation;
   }
@@ -170,7 +212,7 @@ export class ServerRestarter {
   }
 
   /**
-   * Starts the client, first resetting it if its previous start failed,
+   * Starts the client, first waiting for a stop in progress and resetting it if its previous start failed,
    * so that `start()` actually launches the server instead of returning
    * the cached rejection of that failed start.
    *
@@ -179,6 +221,8 @@ export class ServerRestarter {
    *         client then ends up not running although `start()` resolved
    */
   private async startClient(): Promise<void> {
+    // e.g. the Restart Language Server command is stopping the client: start() would throw
+    await this.client.waitForStop?.();
     this.client.resetFailedStart?.();
     await this.client.start();
     if (this.client.isRunning && !this.client.isRunning()) {

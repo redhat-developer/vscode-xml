@@ -12,18 +12,19 @@
 
 import * as fs from 'fs-extra';
 import { ConfigurationTarget, ExtensionContext, Uri, commands, extensions, languages, window, workspace } from "vscode";
+import { State } from 'vscode-languageclient';
 import { Executable, LanguageClient } from 'vscode-languageclient/node';
 import { XMLExtensionApi } from './api/xmlExtensionApi';
 import { getXmlExtensionApiImplementation } from './api/xmlExtensionApiImplementation';
 import { cleanUpHeapDumps, setAutoRestartSuppressed } from './client/clientErrorHandler';
 import { getIndentationRules } from './client/indentation';
 import { activateXmlEncodingDetection } from './client/xmlEncoding';
-import { XML_SUPPORTED_LANGUAGE_IDS, resetFailedStart, startLanguageClient } from './client/xmlClient';
+import { XML_SUPPORTED_LANGUAGE_IDS, startLanguageClient, toRestartableClient } from './client/xmlClient';
 import { suggestWorkspaceIndexIfNeeded } from './client/workspaceIndexSuggestion';
 import { registerClientOnlyCommands } from './commands/registerCommands';
 import { collectXmlJavaExtensions } from './plugin';
 import * as requirements from './server/requirements';
-import { ServerRestarter } from './server/serverRestart';
+import { ServerRestarter, stopClientOnDeactivation } from './server/serverRestart';
 import { prepareExecutable } from './server/serverStarter';
 import { ExternalXmlSettings } from "./settings/externalXmlSettings";
 import { getXMLConfiguration } from './settings/settings';
@@ -106,15 +107,14 @@ export async function activate(context: ExtensionContext): Promise<XMLExtensionA
   const serverRestarter = new ServerRestarter(
     serverOptions,
     () => prepareExecutable(requirementsData, collectXmlJavaExtensions(extensions.all, getXMLConfiguration().get("extension.jars", [])), context),
-    {
-      start: () => client.start(),
-      stop: () => client.stop(),
-      isRunning: () => client.isRunning(),
-      needsStop: () => client.needsStop(),
-      resetFailedStart: () => resetFailedStart(client)
-    },
+    toRestartableClient(client),
     message => { void window.showErrorMessage(message); },
     setAutoRestartSuppressed);
+  context.subscriptions.push(client.onDidChangeState(e => {
+    if (e.newState === State.Running) {
+      serverRestarter.notifyClientRunning();
+    }
+  }));
   serverRestarterRef.current = serverRestarter;
   activeServerRestarter = serverRestarter;
   context.subscriptions.push(serverRestarter);
@@ -133,8 +133,9 @@ export async function deactivate(): Promise<void> {
   await activeServerRestarter?.dispose();
   activeServerRestarter = undefined;
   if (languageClient) {
-    await languageClient.stop();
+    const client = languageClient;
     languageClient = undefined;
+    // the client may be starting, stopping, or have failed to start, where `stop()` throws
+    await stopClientOnDeactivation(toRestartableClient(client));
   }
 }
-

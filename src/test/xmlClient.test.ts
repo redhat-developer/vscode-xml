@@ -14,7 +14,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { ExtensionContext, Uri, window, workspace } from 'vscode';
 import { Executable, LanguageClient, LanguageClientOptions, NotificationType, State } from 'vscode-languageclient/node';
-import { getLanguageClientOptions, resetFailedStart } from '../client/xmlClient';
+import { getLanguageClientOptions, resetFailedStart, toRestartableClient, waitForPendingStop } from '../client/xmlClient';
+import { stopClientOnDeactivation } from '../server/serverRestart';
 import { RequirementsData } from '../server/requirements';
 import { ExternalXmlSettings } from '../settings/externalXmlSettings';
 
@@ -165,6 +166,48 @@ suite('resetFailedStart (vscode-languageclient StartFailed state)', function () 
       assert.strictEqual(client.state, State.Running);
       assert.strictEqual(readPids(okPidfile).length, 1, 'no other server should have been launched');
       assert.strictEqual(readPids(failedPidfile).length, 1, 'the failed server should not have been relaunched');
+    } finally {
+      await client.dispose().catch(() => undefined);
+    }
+  });
+});
+
+suite('stopping and deactivation with a real client', function () {
+
+  test('a client that is stopping can be started again once waitForPendingStop() resolves', async function () {
+    this.timeout(30000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xml-stop-test-'));
+    const script = writeFakeServer(dir);
+    const client = new LanguageClient('xml-stop-test', 'XML stop test', fakeServerExecutable(script, path.join(dir, 'ok.pid'), 'ok'), { documentSelector: [] });
+    try {
+      await client.start();
+      const stopping = client.stop();
+      // vscode-languageclient reports a stopping client as stopped, but refuses to start it
+      assert.strictEqual(client.state, State.Stopped);
+      await assert.rejects(client.start(), /stopping/);
+      await waitForPendingStop(client);
+      await stopping;
+      await client.start();
+      assert.strictEqual(client.state, State.Running);
+    } finally {
+      await client.dispose().catch(() => undefined);
+    }
+  });
+
+  test('deactivation does not throw after a failed start, and the failed server ends terminated', async function () {
+    this.timeout(30000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xml-deactivate-test-'));
+    const script = writeFakeServer(dir);
+    const pidfile = path.join(dir, 'failed.pid');
+    const client = new LanguageClient('xml-deactivate-test', 'XML deactivate test', fakeServerExecutable(script, pidfile, 'fail-initialize'), { documentSelector: [] });
+    try {
+      await assert.rejects(client.start());
+      assert.strictEqual(client.state, State.StartFailed);
+      const failedPid = readPids(pidfile)[0];
+      // client.stop() would throw here ("Client is not running and can't be stopped")
+      await stopClientOnDeactivation(toRestartableClient(client));
+      assert.notStrictEqual(client.state, State.Running);
+      assert.ok(await waitFor(() => !isAlive(failedPid)), 'the server that failed to initialize should be terminated');
     } finally {
       await client.dispose().catch(() => undefined);
     }

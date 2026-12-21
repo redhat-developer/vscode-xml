@@ -6,6 +6,7 @@ import { registerClientServerCommands } from '../commands/registerCommands';
 import * as ServerCommandConstants from '../commands/serverCommandConstants';
 import { onExtensionChange } from '../plugin';
 import { RequirementsData } from "../server/requirements";
+import type { RestartableClient } from "../server/serverRestart";
 import { ExternalXmlSettings } from "../settings/externalXmlSettings";
 import { getXMLConfiguration, getXMLSettings, onConfigurationChange, subscribeJDKChangeConfiguration } from "../settings/settings";
 import * as Telemetry from '../telemetry';
@@ -185,6 +186,9 @@ export function resetFailedStart(client: LanguageClient): void {
     client.warn('Cannot reset the failed start of the XML language server: unsupported vscode-languageclient version.', undefined, false);
     return;
   }
+  if (!('_connection' in internal) || !('_serverProcess' in internal)) {
+    client.warn('Cannot clean up the failed start of the XML language server: unsupported vscode-languageclient version. The failed server may keep running.', undefined, false);
+  }
   try {
     internal._connection?.dispose();
   } catch {
@@ -198,6 +202,36 @@ export function resetFailedStart(client: LanguageClient): void {
   }
   internal._serverProcess = undefined;
   internal._onStart = undefined;
+}
+
+/**
+ * Resolves once a stop of the client that is in progress has completed.
+ *
+ * `vscode-languageclient` reports a stopping client as `State.Stopped`, but its
+ * `start()` throws until the stop has completed. `stop()` returns the pending
+ * stop in that case (and returns at once if the client is already stopped).
+ */
+export async function waitForPendingStop(client: LanguageClient): Promise<void> {
+  if (client.state !== State.Stopped) {
+    return;
+  }
+  try {
+    await client.stop();
+  } catch {
+    // the pending stop failed: the client still ends stopped
+  }
+}
+
+/** Adapts the language client for the server restarter and for deactivation. */
+export function toRestartableClient(client: LanguageClient): RestartableClient {
+  return {
+    start: () => client.start(),
+    stop: () => client.stop(),
+    isRunning: () => client.isRunning(),
+    needsStop: () => client.needsStop(),
+    resetFailedStart: () => resetFailedStart(client),
+    waitForStop: () => waitForPendingStop(client)
+  };
 }
 
 export function getLanguageClientOptions(
