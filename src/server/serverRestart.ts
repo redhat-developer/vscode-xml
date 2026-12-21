@@ -73,6 +73,8 @@ export class ServerRestarter {
   private queue: Promise<unknown> = Promise.resolve();
   private generation = 0;
   private disposed = false;
+  /** whether the last switch failed to start the new server and to restore the previous one */
+  private restoreFailed = false;
 
   /**
    * @param liveExecutable the very same `Executable` object that was given to the `LanguageClient`
@@ -109,7 +111,12 @@ export class ServerRestarter {
    * superseded by a newer one while it is still preparing the executable is skipped, since
    * the newer call applies the latest setting.
    *
-   * @returns true if the server was restarted with a different executable
+   * If no server is running because a previous switch failed to start both the new
+   * and the previous server, the server is started again even if the executable is unchanged
+   * (e.g. the setting was reverted).
+   *
+   * @returns true if the server was restarted with a different executable,
+   *          or started again after such a failed switch
    */
   public restartIfExecutableChanged(): Promise<boolean> {
     const generation = ++this.generation;
@@ -204,8 +211,11 @@ export class ServerRestarter {
       this.reportError(`Could not switch the XML language server: ${errorMessage(e)}. Keeping the current server.`);
       return false;
     }
-    if (this.isSuperseded(generation) || sameExecutable(this.liveExecutable, next)) {
+    if (this.isSuperseded(generation)) {
       return false;
+    }
+    if (sameExecutable(this.liveExecutable, next)) {
+      return this.restoreFailed && !this.isStartingOrRunning() ? this.retryStart() : false;
     }
     const previous = snapshot(this.liveExecutable);
     this.setAutoRestartSuppressed?.(true);
@@ -221,6 +231,7 @@ export class ServerRestarter {
       replaceExecutable(this.liveExecutable, next);
       try {
         await this.startClient();
+        this.restoreFailed = false;
         return !await this.stopIfDisposed();
       } catch (e) {
         this.reportError(`Failed to restart the XML language server: ${errorMessage(e)}. Reverting to the previous server.`);
@@ -235,12 +246,29 @@ export class ServerRestarter {
         await this.stopIfNeeded();
         try {
           await this.startClient();
+          this.restoreFailed = false;
           await this.stopIfDisposed();
         } catch (e2) {
+          this.restoreFailed = true;
           this.reportError(`Failed to restore the previous XML language server: ${errorMessage(e2)}. Please reload VS Code.`);
         }
         return false;
       }
+    } finally {
+      this.setAutoRestartSuppressed?.(false);
+    }
+  }
+
+  /** Starts the server again with the unchanged executable after a failed switch left none running. */
+  private async retryStart(): Promise<boolean> {
+    this.setAutoRestartSuppressed?.(true);
+    try {
+      await this.startClient();
+      this.restoreFailed = false;
+      return !await this.stopIfDisposed();
+    } catch (e) {
+      this.reportError(`Failed to start the XML language server: ${errorMessage(e)}. Please reload VS Code.`);
+      return false;
     } finally {
       this.setAutoRestartSuppressed?.(false);
     }

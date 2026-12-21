@@ -217,6 +217,34 @@ suite('ServerRestarter (xml.server.preferBinary change)', function () {
     assert.strictEqual(client.running, true);
   });
 
+  test('reverting the setting after both the new server and the rollback failed starts the server again', async function () {
+    let next = BINARY;
+    const { live, client, errors, restarter } = setup(async () => next);
+    client.failStartTimes = 2;
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), false);
+    assert.strictEqual(live.command, JAVA.command);
+    assert.strictEqual(client.state, 'startFailed');
+    assert.strictEqual(errors.length, 2);
+    // the user reverts the setting: the executable is the configured one, but no server is running
+    next = { ...JAVA, args: [...JAVA.args] };
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), true);
+    assert.strictEqual(live.command, JAVA.command);
+    assert.deepStrictEqual(client.events,
+      ['stop', 'start:/server/lemminx-linux', 'start:/jdk/bin/java', 'start:/jdk/bin/java']);
+    assert.strictEqual(client.running, true);
+    assert.strictEqual(errors.length, 2);
+    // once running again, an unchanged executable does not restart it
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), false);
+    assert.strictEqual(client.events.length, 4);
+  });
+
+  test('an unchanged executable does not start a server that was not stopped by a failed switch', async function () {
+    const { client, restarter } = setup(async () => ({ ...JAVA, args: [...JAVA.args] }));
+    client.setStopped();
+    assert.strictEqual(await restarter.restartIfExecutableChanged(), false);
+    assert.deepStrictEqual(client.events, []);
+  });
+
   test('suppresses crash auto-restart during the controlled restart, including rollback', async function () {
     const live: ServerExecutable = { ...JAVA, args: [...JAVA.args] };
     const client = new FakeClient(live);
