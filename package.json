@@ -138,6 +138,17 @@
         "language": "rnc",
         "scopeName": "source.rnc",
         "path": "./syntaxes/rnc.tmLanguage.json"
+      },
+      {
+        "scopeName": "source.xpath",
+        "path": "./syntaxes/xpath.tmLanguage.json"
+      },
+      {
+        "scopeName": "xsd.xpath.injection",
+        "path": "./syntaxes/xsd-xpath.tmLanguage.json",
+        "injectTo": [
+          "text.xml"
+        ]
       }
     ],
     "configuration": {
