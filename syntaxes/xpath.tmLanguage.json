@@ -1,0 +1,73 @@
+{
+  "name": "XPath",
+  "scopeName": "source.xpath",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#entity" },
+    { "include": "#number" },
+    { "include": "#variable" },
+    { "include": "#attribute" },
+    { "include": "#axis" },
+    { "include": "#keyword" },
+    { "include": "#type" },
+    { "include": "#function" },
+    { "include": "#name" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "comment": {
+      "begin": "\\(:",
+      "end": ":\\)",
+      "name": "comment.block.xpath",
+      "patterns": [ { "include": "#comment" } ]
+    },
+    "entity": {
+      "match": "&(?:[a-zA-Z]+|#[0-9]+|#x[0-9a-fA-F]+);",
+      "name": "constant.character.entity.xpath"
+    },
+    "number": {
+      "match": "(?<![\\w.])(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?(?![\\w])",
+      "name": "constant.numeric.xpath"
+    },
+    "variable": {
+      "match": "\\$(?:[\\w.-]+:)?[\\w.-]+",
+      "name": "variable.parameter.xpath"
+    },
+    "attribute": {
+      "match": "@(?:(?:[\\w.-]+|\\*):)?(?:[\\w.-]+|\\*)",
+      "name": "entity.other.attribute-name.xpath"
+    },
+    "axis": {
+      "match": "\\b(?:ancestor-or-self|ancestor|attribute|child|descendant-or-self|descendant|following-sibling|following|namespace|parent|preceding-sibling|preceding|self)(?=\\s*::)",
+      "name": "keyword.other.axis.xpath"
+    },
+    "keyword": {
+      "patterns": [
+        {
+          "match": "(?<![\\w.$@/:-])(?:if|then|else|for|in|return|some|every|satisfies)(?![\\w.:-])",
+          "name": "keyword.control.xpath"
+        },
+        {
+          "match": "(?<![\\w.$@/:-])(?:and|or|div|idiv|mod|eq|ne|lt|le|gt|ge|is|to|union|intersect|except|instance\\s+of|treat\\s+as|castable\\s+as|cast\\s+as)(?![\\w.:-])",
+          "name": "keyword.operator.expression.xpath"
+        }
+      ]
+    },
+    "type": {
+      "match": "\\b(?:xs|xsd):[\\w.-]+",
+      "name": "support.type.xpath"
+    },
+    "function": {
+      "match": "(?<![\\w.-])(?:[\\p{L}_][\\w.-]*:)?[\\p{L}_][\\w.-]*(?=\\s*\\((?!:))",
+      "name": "entity.name.function.xpath"
+    },
+    "name": {
+      "match": "(?<![\\w.-])(?:[\\p{L}_][\\w.-]*:)?[\\p{L}_][\\w.-]*",
+      "name": "entity.name.tag.xpath"
+    },
+    "operator": {
+      "match": "!=|<=|>=|::|//|\\.\\.|[=<>+*/|-]",
+      "name": "keyword.operator.xpath"
+    }
+  }
+}

@@ -1,0 +1,209 @@
+{
+  "name": "XPath in XSD",
+  "scopeName": "xsd.xpath.injection",
+  "injectionSelector": "L:text.xml -comment -string -meta.tag -source",
+  "patterns": [
+    {
+      "begin": "(<)(?:([-\\w.]+)(:))?(assert|assertion|alternative)(?=[\\s/>]|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.xml"
+        },
+        "2": {
+          "name": "entity.name.tag.namespace.xml"
+        },
+        "3": {
+          "name": "punctuation.separator.namespace.xml"
+        },
+        "4": {
+          "name": "entity.name.tag.localname.xml"
+        }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.xml"
+        }
+      },
+      "name": "meta.tag.xml",
+      "patterns": [
+        {
+          "begin": "(?:^|\\s+)(test)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.localname.xml"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.xml"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xml"
+            }
+          },
+          "contentName": "meta.embedded.xpath",
+          "patterns": [
+            {
+              "include": "#double-quoted"
+            }
+          ]
+        },
+        {
+          "begin": "(?:^|\\s+)(test)\\s*(=)\\s*(')",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.localname.xml"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.xml"
+            }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xml"
+            }
+          },
+          "contentName": "meta.embedded.xpath",
+          "patterns": [
+            {
+              "include": "#single-quoted"
+            }
+          ]
+        },
+        {
+          "include": "text.xml#tagStuff"
+        }
+      ]
+    },
+    {
+      "begin": "(<)(?:([-\\w.]+)(:))?(selector|field)(?=[\\s/>]|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.xml"
+        },
+        "2": {
+          "name": "entity.name.tag.namespace.xml"
+        },
+        "3": {
+          "name": "punctuation.separator.namespace.xml"
+        },
+        "4": {
+          "name": "entity.name.tag.localname.xml"
+        }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.xml"
+        }
+      },
+      "name": "meta.tag.xml",
+      "patterns": [
+        {
+          "begin": "(?:^|\\s+)(xpath)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.localname.xml"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.xml"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xml"
+            }
+          },
+          "contentName": "meta.embedded.xpath",
+          "patterns": [
+            {
+              "include": "#double-quoted"
+            }
+          ]
+        },
+        {
+          "begin": "(?:^|\\s+)(xpath)\\s*(=)\\s*(')",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.localname.xml"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.xml"
+            }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xml"
+            }
+          },
+          "contentName": "meta.embedded.xpath",
+          "patterns": [
+            {
+              "include": "#single-quoted"
+            }
+          ]
+        },
+        {
+          "include": "text.xml#tagStuff"
+        }
+      ]
+    }
+  ],
+  "repository": {
+    "double-quoted": {
+      "patterns": [
+        {
+          "begin": "'",
+          "end": "'|(?=\")",
+          "name": "string.quoted.single.xpath"
+        },
+        {
+          "include": "#double-quoted-comment"
+        },
+        {
+          "include": "source.xpath"
+        }
+      ]
+    },
+    "double-quoted-comment": {
+      "begin": "\\(:",
+      "end": ":\\)|(?=\")",
+      "name": "comment.block.xpath",
+      "patterns": [
+        {
+          "include": "#double-quoted-comment"
+        }
+      ]
+    },
+    "single-quoted": {
+      "patterns": [
+        {
+          "begin": "\"",
+          "end": "\"|(?=')",
+          "name": "string.quoted.double.xpath"
+        },
+        {
+          "include": "#single-quoted-comment"
+        },
+        {
+          "include": "source.xpath"
+        }
+      ]
+    },
+    "single-quoted-comment": {
+      "begin": "\\(:",
+      "end": ":\\)|(?=')",
+      "name": "comment.block.xpath",
+      "patterns": [
+        {
+          "include": "#single-quoted-comment"
+        }
+      ]
+    }
+  }
+}
