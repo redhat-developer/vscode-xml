@@ -459,6 +459,8 @@ The following `xml.validation.*` settings have `language-overridable` scope, whi
  * `xml.validation.enabled`
  * `xml.validation.namespaces.enabled`
  * `xml.validation.schema.enabled`
+ * `xml.validation.schema.version`
+ * `xml.validation.schema.fullXPathForTypeAlternatives`
  * `xml.validation.disallowDocTypeDecl`
  * `xml.validation.resolveExternalEntities`
  * `xml.validation.xInclude.enabled`
