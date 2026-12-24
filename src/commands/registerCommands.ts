@@ -35,6 +35,7 @@ export async function registerClientServerCommands(context: ExtensionContext, la
   registerRefactorCommands(context, languageClient);
   registerMinifyCommand(context, languageClient);
   registerAssociationCommands(context, languageClient);
+  registerXsltCommands(context);
   registerGenerateXMLCommands(context, languageClient);
   registerGenerateGrammarFromXMLCommands(context, languageClient);
   registerRestartLanguageServerCommand(context, languageClient);
@@ -1302,4 +1303,99 @@ async function generateGrammarFromXMLCommand(xmlFileUri: Uri | undefined, langua
   } catch (error) {
     window.showErrorMessage('Error generating grammar: ' + error.message);
   }
+}
+
+interface XsltSourceDocumentAssociation {
+  pattern: string;
+  xml: string;
+}
+
+/**
+ * Register the commands triggered by XSLT source document code lenses:
+ *   - "Source: <file>"                → opens the source XML document in the editor
+ *   - "Select source XML document..." → file picker → adds entry to xml.xslt.sourceDocuments
+ *   - "Remove source"                 → removes the matching entry from xml.xslt.sourceDocuments
+ */
+function registerXsltCommands(context: ExtensionContext) {
+  // OPEN: open the associated source XML document in the editor
+  context.subscriptions.push(
+    commands.registerCommand(ClientCommandConstants.OPEN_XSLT_SOURCE_DOCUMENT, async (_xslUriString: string, sourceUriString: string) => {
+      if (!sourceUriString) {
+        window.showWarningMessage('No source document URI available.');
+        return;
+      }
+      await commands.executeCommand('vscode.open', Uri.parse(sourceUriString));
+    })
+  );
+
+  // SELECT: open file picker and persist the new association
+  context.subscriptions.push(
+    commands.registerCommand(ClientCommandConstants.SELECT_XSLT_SOURCE_DOCUMENT, async (xslUriString: string) => {
+      // Find all XML files in the workspace (excluding common generated directories)
+      const xmlFiles = await workspace.findFiles('**/*.xml', '{**/node_modules/**,**/target/**,**/build/**,**/.git/**}');
+      if (!xmlFiles.length) {
+        window.showInformationMessage('No XML files found in workspace.');
+        return;
+      }
+
+      // Build quick-pick items sorted by relative path for readability
+      const items: QuickPickItem[] = xmlFiles
+        .map(f => ({ label: workspace.asRelativePath(f), description: f.fsPath }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+
+      const selected = await window.showQuickPick(items, {
+        placeHolder: 'Select the source XML document transformed by this XSLT stylesheet',
+        matchOnDescription: true
+      });
+      if (!selected) return;
+
+      // Build association: pattern matches the XSLT filename anywhere in workspace
+      const xslUri = Uri.parse(xslUriString);
+      const xslFileName = path.basename(xslUri.fsPath);
+      const xslPattern = `**/${xslFileName}`;
+
+      // Replace any existing association for this XSL file, then add the new one
+      const existing: XsltSourceDocumentAssociation[] =
+        workspace.getConfiguration().get<XsltSourceDocumentAssociation[]>('xml.xslt.sourceDocuments', []);
+      const withoutCurrent = existing.filter(e => !matchesXslFile(e.pattern, xslFileName));
+      withoutCurrent.push({ pattern: xslPattern, xml: selected.label });
+
+      await workspace.getConfiguration().update('xml.xslt.sourceDocuments', withoutCurrent, ConfigurationTarget.Workspace);
+      window.showInformationMessage(`Associated ${xslFileName} with ${selected.label}.`);
+    })
+  );
+
+  // REMOVE: delete the association entry for the given XSLT file
+  context.subscriptions.push(
+    commands.registerCommand(ClientCommandConstants.REMOVE_XSLT_SOURCE_DOCUMENT, async (xslUriString: string) => {
+      const xslUri = Uri.parse(xslUriString);
+      const xslFileName = path.basename(xslUri.fsPath);
+
+      const existing: XsltSourceDocumentAssociation[] =
+        workspace.getConfiguration().get<XsltSourceDocumentAssociation[]>('xml.xslt.sourceDocuments', []);
+      const filtered = existing.filter(e => !matchesXslFile(e.pattern, xslFileName));
+
+      if (filtered.length === existing.length) {
+        window.showWarningMessage(`No source document association found for ${xslFileName}.`);
+        return;
+      }
+
+      await workspace.getConfiguration().update(
+        'xml.xslt.sourceDocuments',
+        filtered.length > 0 ? filtered : undefined,
+        ConfigurationTarget.Workspace
+      );
+      window.showInformationMessage(`Removed source document association for ${xslFileName}.`);
+    })
+  );
+}
+
+/**
+ * Returns true if the association pattern refers to the given XSL filename.
+ * Handles patterns like `**\/order.xsl` or plain `order.xsl`.
+ */
+function matchesXslFile(pattern: string, xslFileName: string): boolean {
+  return pattern === xslFileName
+    || pattern === `**/${xslFileName}`
+    || pattern.endsWith(`/${xslFileName}`);
 }
