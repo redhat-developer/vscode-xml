@@ -15,6 +15,20 @@ import { enforceUnixPathSep } from "../utils/fileUtils";
  *
  * Adapted from [vscode-java](https://github.com/redhat-developer/vscode-java)
  */
+let autoRestartSuppressed = false;
+
+/**
+ * Suppresses the crash auto-restart in {@link ClientErrorHandler.closed} while
+ * a controlled restart (e.g. switching `xml.server.preferBinary`) is in
+ * flight. Without this, a new server that crashes during start would be
+ * auto-restarted by the error handler, racing the controlled rollback to the
+ * previous server and desynchronizing the configured executable from the
+ * running process.
+ */
+export function setAutoRestartSuppressed(suppressed: boolean): void {
+  autoRestartSuppressed = suppressed;
+}
+
 export class ClientErrorHandler implements ErrorHandler {
 
   private restarts: number[];
@@ -36,6 +50,14 @@ export class ClientErrorHandler implements ErrorHandler {
   }
 
   closed(): CloseHandlerResult {
+    if (autoRestartSuppressed) {
+      // A controlled restart is in flight and owns starting the next server
+      // (or rolling back); do not auto-restart, and do not count this as a crash.
+      return {
+        action: CloseAction.DoNotRestart,
+        handled: true
+      };
+    }
     return {
       action: this.doClosed()
     }

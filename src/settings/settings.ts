@@ -43,17 +43,29 @@ export function onConfigurationChange() {
   }
 }
 
+export function getXMLConfigReloadMessages(
+  oldConfig: WorkspaceConfiguration,
+  newConfig: WorkspaceConfiguration,
+  affectsVmargs: boolean
+): string[] {
+  const messages: string[] = [];
+  if (hasPreferenceChanged(oldConfig, newConfig, "java.home")) { // checks "xml.java.home", not "java.home"
+    messages.push("`xml.java.home` path has changed. Please restart VS Code.");
+  }
+  if (affectsVmargs) {
+    messages.push("Arguments to the JVM have changed. Please reload VS Code to apply this change.");
+  }
+  return messages;
+}
+
 export function subscribeJDKChangeConfiguration() {
   return workspace.onDidChangeConfiguration(params => {
 
-    //handle "xml.java.home" change
+    //handle "xml.*" reload-requiring changes (xml.server.preferBinary only restarts the server, see extension.ts)
     if(params.affectsConfiguration("xml")) {
       const newXMLConfig = getXMLConfiguration();
-      if(hasPreferenceChanged(oldXMLConfig, newXMLConfig, "java.home")) { // checks "xml.java.home", not "java.home"
-        createReloadWindowMessage("`xml.java.home` path has changed. Please restart VS Code.");
-      }
-      if (params.affectsConfiguration("xml.server.vmargs")) {
-        createReloadWindowMessage("Arguments to the JVM have changed. Please reload VS Code to apply this change.");
+      for (const message of getXMLConfigReloadMessages(oldXMLConfig, newXMLConfig, params.affectsConfiguration("xml.server.vmargs"))) {
+        createReloadWindowMessage(message);
       }
       // update to newest version of config
       oldXMLConfig = newXMLConfig;
