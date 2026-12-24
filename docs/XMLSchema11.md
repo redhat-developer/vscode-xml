@@ -96,7 +96,7 @@ The Quick Fix isn't available when `xml.validation.schema.version` is `1.0`.
 
 ## xml.validation.schema.fullXPathForTypeAlternatives
 
-XML Schema 1.1 allows only a subset of XPath 2.0 in the `test` of the type alternatives (`xs:alternative`): for example, it allows comparisons like `@kind eq 'circle'`, but not function calls like `starts-with(@kind, 'c')`.
+XML Schema 1.1 allows only a subset of XPath 2.0 in the `test` of the type alternatives (`xs:alternative`): for example, it allows comparisons like `@kind = 'circle'`, but not function calls like `starts-with(@kind, 'c')`.
 
 Set `xml.validation.schema.fullXPathForTypeAlternatives` to `true` to allow the full XPath 2.0 language. Default is `false`.
 
