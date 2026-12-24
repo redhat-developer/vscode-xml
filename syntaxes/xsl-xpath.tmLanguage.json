@@ -1,0 +1,82 @@
+{
+  "name": "XPath in XSL",
+  "scopeName": "xsl.xpath.injection",
+  "injectionSelector": "L:text.xml.xsl -comment -string -meta.tag -source",
+  "patterns": [
+    {
+      "begin": "(<)(xsl)(:)([-\\w.]+)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.xml"
+        },
+        "2": {
+          "name": "entity.name.tag.namespace.xml"
+        },
+        "3": {
+          "name": "punctuation.separator.namespace.xml"
+        },
+        "4": {
+          "name": "entity.name.tag.localname.xml"
+        }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.xml"
+        }
+      },
+      "name": "meta.tag.xml",
+      "patterns": [
+        {
+          "begin": "(?:^|\\s+)(select|match|test|use|use-when|value|count|from|group-by|group-adjacent|group-starting-with|group-ending-with)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.localname.xml"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.xml"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xml"
+            }
+          },
+          "contentName": "meta.embedded.xpath",
+          "patterns": [
+            {
+              "include": "source.xpath#double-quoted"
+            }
+          ]
+        },
+        {
+          "begin": "(?:^|\\s+)(select|match|test|use|use-when|value|count|from|group-by|group-adjacent|group-starting-with|group-ending-with)\\s*(=)\\s*(')",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.other.attribute-name.localname.xml"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.xml"
+            }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.xml"
+            }
+          },
+          "contentName": "meta.embedded.xpath",
+          "patterns": [
+            {
+              "include": "source.xpath#single-quoted"
+            }
+          ]
+        },
+        {
+          "include": "text.xml#tagStuff"
+        }
+      ]
+    }
+  ]
+}
