@@ -28,7 +28,7 @@
       "name": "meta.tag.xml",
       "patterns": [
         {
-          "begin": "(?:^|\\s+)(select|match|test|use|use-when|value|count|from|group-by|group-adjacent|group-starting-with|group-ending-with)\\s*(=)\\s*(\")",
+          "begin": "(?:^|\\s+)(select|match|test|as|use|use-when|value|count|from|group-by|group-adjacent|group-starting-with|group-ending-with|key|xpath|context-item|namespace-context|with-params|initial-value|for-each-item|for-each-source)\\s*(=)\\s*(\")",
           "beginCaptures": {
             "1": {
               "name": "entity.other.attribute-name.localname.xml"
@@ -51,7 +51,7 @@
           ]
         },
         {
-          "begin": "(?:^|\\s+)(select|match|test|use|use-when|value|count|from|group-by|group-adjacent|group-starting-with|group-ending-with)\\s*(=)\\s*(')",
+          "begin": "(?:^|\\s+)(select|match|test|as|use|use-when|value|count|from|group-by|group-adjacent|group-starting-with|group-ending-with|key|xpath|context-item|namespace-context|with-params|initial-value|for-each-item|for-each-source)\\s*(=)\\s*(')",
           "beginCaptures": {
             "1": {
               "name": "entity.other.attribute-name.localname.xml"
