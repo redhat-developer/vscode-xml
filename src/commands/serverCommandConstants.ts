@@ -47,6 +47,11 @@ export const CHECK_FILE_PATTERN = "xml.check.file.pattern";
  export const MINIFY_DOCUMENT = "xml.minify.document";
 
 /**
+ * Command to get the XPaths of the node at a given position
+ */
+export const GET_XPATHS = "xml.xpath.getXPaths";
+
+/**
  * Command to list root elements from a grammar
  */
 export const LIST_ROOT_ELEMENTS = "xml.grammar.listRootElements";

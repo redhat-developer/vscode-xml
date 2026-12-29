@@ -1414,6 +1414,11 @@
         "category": "XML"
       },
       {
+        "command": "xml.xpath.copy",
+        "title": "Copy XPath",
+        "category": "XML"
+      },
+      {
         "command": "xml.generate.fromGrammar",
         "title": "Generate XML from Grammar",
         "category": "XML"
@@ -1468,6 +1473,10 @@
           "when": "editorLangId in xml.xmlMarkupLanguageIds && XMLLSReady"
         },
         {
+          "command": "xml.xpath.copy",
+          "when": "editorLangId in xml.xmlMarkupLanguageIds && XMLLSReady"
+        },
+        {
           "command": "xml.generate.fromGrammar",
           "when": "XMLLSReady"
         },
@@ -1511,6 +1520,11 @@
           "command": "xml.minify",
           "when": "editorLangId in xml.xmlMarkupLanguageIds && XMLLSReady",
           "group": "0_xml@6"
+        },
+        {
+          "command": "xml.xpath.copy",
+          "when": "editorLangId in xml.xmlMarkupLanguageIds && XMLLSReady",
+          "group": "0_xml@8"
         },
         {
           "command": "xml.generate.grammarFromXml",

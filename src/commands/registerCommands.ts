@@ -34,6 +34,7 @@ export async function registerClientServerCommands(context: ExtensionContext, la
   registerValidationCommands(context);
   registerRefactorCommands(context, languageClient);
   registerMinifyCommand(context, languageClient);
+  registerCopyXPathCommand(context, languageClient);
   registerAssociationCommands(context, languageClient);
   registerGenerateXMLCommands(context, languageClient);
   registerGenerateGrammarFromXMLCommands(context, languageClient);
@@ -890,6 +891,53 @@ function registerMinifyCommand(context: ExtensionContext, languageClient: Langua
       await workspace.applyEdit(workEdits);
     } catch (error) {
       window.showErrorMessage('Error during XML minification: ' + error.message);
+    }
+  }));
+}
+
+interface XPathItem {
+  kind: string;
+  label: string;
+  xpath: string;
+}
+
+/**
+ * Register command to copy the XPath of the node at the cursor
+ *
+ * @param context the extension context
+ * @param languageClient the language client
+ */
+function registerCopyXPathCommand(context: ExtensionContext, languageClient: LanguageClient) {
+  context.subscriptions.push(commands.registerCommand(ClientCommandConstants.COPY_XPATH, async () => {
+    const activeEditor = window.activeTextEditor;
+    if (!activeEditor) {
+      return;
+    }
+
+    const identifier = TextDocumentIdentifier.create(activeEditor.document.uri.toString());
+    const position = languageClient.code2ProtocolConverter.asPosition(activeEditor.selection.active);
+
+    try {
+      // Call the server command to get the XPaths of the node at the cursor
+      const xpaths: XPathItem[] = await commands.executeCommand(
+        ClientCommandConstants.EXECUTE_WORKSPACE_COMMAND,
+        ServerCommandConstants.GET_XPATHS,
+        identifier,
+        position
+      );
+
+      if (!xpaths || xpaths.length === 0) {
+        window.showInformationMessage('No XPath found at the cursor position.');
+        return;
+      }
+
+      const items = xpaths.map(({ label, xpath }) => ({ label, detail: xpath }));
+      const picked = await window.showQuickPick(items, { placeHolder: 'Select the XPath to copy' });
+      if (picked) {
+        await env.clipboard.writeText(picked.detail);
+      }
+    } catch (error) {
+      window.showErrorMessage('Error while copying the XPath: ' + error.message);
     }
   }));
 }

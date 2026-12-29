@@ -84,6 +84,11 @@ export const EXECUTE_WORKSPACE_COMMAND = 'xml.workspace.executeCommand';
  export const MINIFY_DOCUMENT = 'xml.minify';
 
 /**
+ * Command to copy the XPath of the node at the cursor.
+ */
+export const COPY_XPATH = 'xml.xpath.copy';
+
+/**
  * VSCode client command to generate XML from a grammar file.
  */
 export const GENERATE_XML_FROM_GRAMMAR = 'xml.generate.fromGrammar';
