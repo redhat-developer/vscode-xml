@@ -149,6 +149,13 @@
         "injectTo": [
           "text.xml"
         ]
+      },
+      {
+        "scopeName": "xsl.xpath.injection",
+        "path": "./syntaxes/xsl-xpath.tmLanguage.json",
+        "injectTo": [
+          "text.xml.xsl"
+        ]
       }
     ],
     "configuration": {

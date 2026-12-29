@@ -46,7 +46,7 @@
           "contentName": "meta.embedded.xpath",
           "patterns": [
             {
-              "include": "#double-quoted"
+              "include": "source.xpath#double-quoted"
             }
           ]
         },
@@ -69,7 +69,7 @@
           "contentName": "meta.embedded.xpath",
           "patterns": [
             {
-              "include": "#single-quoted"
+              "include": "source.xpath#single-quoted"
             }
           ]
         },
@@ -121,7 +121,7 @@
           "contentName": "meta.embedded.xpath",
           "patterns": [
             {
-              "include": "#double-quoted"
+              "include": "source.xpath#double-quoted"
             }
           ]
         },
@@ -144,7 +144,7 @@
           "contentName": "meta.embedded.xpath",
           "patterns": [
             {
-              "include": "#single-quoted"
+              "include": "source.xpath#single-quoted"
             }
           ]
         },
@@ -153,57 +153,5 @@
         }
       ]
     }
-  ],
-  "repository": {
-    "double-quoted": {
-      "patterns": [
-        {
-          "begin": "'",
-          "end": "'|(?=\")",
-          "name": "string.quoted.single.xpath"
-        },
-        {
-          "include": "#double-quoted-comment"
-        },
-        {
-          "include": "source.xpath"
-        }
-      ]
-    },
-    "double-quoted-comment": {
-      "begin": "\\(:",
-      "end": ":\\)|(?=\")",
-      "name": "comment.block.xpath",
-      "patterns": [
-        {
-          "include": "#double-quoted-comment"
-        }
-      ]
-    },
-    "single-quoted": {
-      "patterns": [
-        {
-          "begin": "\"",
-          "end": "\"|(?=')",
-          "name": "string.quoted.double.xpath"
-        },
-        {
-          "include": "#single-quoted-comment"
-        },
-        {
-          "include": "source.xpath"
-        }
-      ]
-    },
-    "single-quoted-comment": {
-      "begin": "\\(:",
-      "end": ":\\)|(?=')",
-      "name": "comment.block.xpath",
-      "patterns": [
-        {
-          "include": "#single-quoted-comment"
-        }
-      ]
-    }
-  }
+  ]
 }
