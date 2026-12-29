@@ -12,23 +12,26 @@
 
 import * as fs from 'fs-extra';
 import { ConfigurationTarget, ExtensionContext, Uri, commands, extensions, languages, window, workspace } from "vscode";
+import { State } from 'vscode-languageclient';
 import { Executable, LanguageClient } from 'vscode-languageclient/node';
 import { XMLExtensionApi } from './api/xmlExtensionApi';
 import { getXmlExtensionApiImplementation } from './api/xmlExtensionApiImplementation';
-import { cleanUpHeapDumps } from './client/clientErrorHandler';
+import { cleanUpHeapDumps, setAutoRestartSuppressed } from './client/clientErrorHandler';
 import { getIndentationRules } from './client/indentation';
 import { activateXmlEncodingDetection } from './client/xmlEncoding';
-import { XML_SUPPORTED_LANGUAGE_IDS, startLanguageClient } from './client/xmlClient';
+import { XML_SUPPORTED_LANGUAGE_IDS, startLanguageClient, stopLanguageClientOnDeactivation, toRestartableClient } from './client/xmlClient';
 import { suggestWorkspaceIndexIfNeeded } from './client/workspaceIndexSuggestion';
 import { registerClientOnlyCommands } from './commands/registerCommands';
 import { collectXmlJavaExtensions } from './plugin';
 import * as requirements from './server/requirements';
+import { ServerRestarter } from './server/serverRestart';
 import { prepareExecutable } from './server/serverStarter';
 import { ExternalXmlSettings } from "./settings/externalXmlSettings";
 import { getXMLConfiguration } from './settings/settings';
 import * as Telemetry from './telemetry';
 
 let languageClient: LanguageClient;
+let activeServerRestarter: ServerRestarter | undefined;
 
 export async function activate(context: ExtensionContext): Promise<XMLExtensionApi> {
 
@@ -79,10 +82,45 @@ export async function activate(context: ExtensionContext): Promise<XMLExtensionA
 
   const externalXmlSettings: ExternalXmlSettings = new ExternalXmlSettings();
 
+  // Switching `xml.server.preferBinary` only restarts the XML language server (no window reload needed).
+  // The listener is registered before the server is prepared/started so that a toggle
+  // during activation is not lost: it is replayed once the restarter exists.
+  const serverRestarterRef: { current?: ServerRestarter } = {};
+  let restartPending = false;
+  context.subscriptions.push(workspace.onDidChangeConfiguration(e => {
+    if (e.affectsConfiguration('xml.server.preferBinary')) {
+      if (serverRestarterRef.current) {
+        void serverRestarterRef.current.restartIfExecutableChanged();
+      } else {
+        restartPending = true;
+      }
+    }
+  }));
+
   const serverOptions: Executable = await prepareExecutable(
     requirementsData, collectXmlJavaExtensions(extensions.all, getXMLConfiguration().get("extension.jars", [])), context);
 
   languageClient = await startLanguageClient(context, serverOptions, logfile, externalXmlSettings, requirementsData);
+
+  // `serverOptions` is the very object the language client launches the server from, so the restarter updates it in place.
+  const client = languageClient;
+  const serverRestarter = new ServerRestarter(
+    serverOptions,
+    () => prepareExecutable(requirementsData, collectXmlJavaExtensions(extensions.all, getXMLConfiguration().get("extension.jars", [])), context),
+    toRestartableClient(client),
+    message => { void window.showErrorMessage(message); },
+    setAutoRestartSuppressed);
+  context.subscriptions.push(client.onDidChangeState(e => {
+    if (e.newState === State.Running) {
+      serverRestarter.notifyClientRunning();
+    }
+  }));
+  serverRestarterRef.current = serverRestarter;
+  activeServerRestarter = serverRestarter;
+  context.subscriptions.push(serverRestarter);
+  if (restartPending) {
+    void serverRestarter.restartIfExecutableChanged();
+  }
 
   suggestWorkspaceIndexIfNeeded(context);
 
@@ -90,8 +128,14 @@ export async function activate(context: ExtensionContext): Promise<XMLExtensionA
 }
 
 export async function deactivate(): Promise<void> {
+  // let an in-flight server restart finish (it stops the server it started once disposed)
+  // before stopping the client, which cannot be stopped while it is starting
+  await activeServerRestarter?.dispose();
+  activeServerRestarter = undefined;
   if (languageClient) {
-    await languageClient.stop();
+    const client = languageClient;
     languageClient = undefined;
+    // the client may be starting, stopping, or have failed to start, where `stop()` throws
+    await stopLanguageClientOnDeactivation(client);
   }
 }
