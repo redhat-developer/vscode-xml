@@ -41,7 +41,7 @@ This VS Code extension provides support for creating and editing XML documents, 
   * [XSD validation](https://github.com/redhat-developer/vscode-xml/blob/main/docs/Validation.md#validation-with-xsd-grammar)
   * XSD based hover
   * XSD based code completion
-  * XSL support
+  * [XSLT support](https://github.com/redhat-developer/vscode-xml/blob/main/docs/Features/XSLTFeatures.md#xslt-features)
   * [XInclude support](https://github.com/redhat-developer/vscode-xml/blob/main/docs/Features/XIncludeFeatures.md#Validation)
   * [XML catalogs](https://github.com/redhat-developer/vscode-xml/blob/main/docs/Features/XMLCatalogFeatures.md#xml-catalog-features)
   * File associations
