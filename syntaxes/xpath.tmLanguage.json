@@ -72,6 +72,16 @@
     "double-quoted": {
       "patterns": [
         {
+          "begin": "&quot;",
+          "end": "&quot;|(?=\")",
+          "name": "string.quoted.double.xpath"
+        },
+        {
+          "begin": "&apos;",
+          "end": "&apos;|(?=\")",
+          "name": "string.quoted.single.xpath"
+        },
+        {
           "begin": "'",
           "end": "'|(?=\")",
           "name": "string.quoted.single.xpath"
@@ -96,6 +106,16 @@
     },
     "single-quoted": {
       "patterns": [
+        {
+          "begin": "&quot;",
+          "end": "&quot;|(?=')",
+          "name": "string.quoted.double.xpath"
+        },
+        {
+          "begin": "&apos;",
+          "end": "&apos;|(?=')",
+          "name": "string.quoted.single.xpath"
+        },
         {
           "begin": "\"",
           "end": "\"|(?=')",
