@@ -73,11 +73,15 @@ Available from:
 - Command palette: **XML: Copy XPath**
 - Editor context menu (on XML files)
 
-You can choose between 4 XPaths:
-- **incl. XMLNS**: `/library/book`
-- **by index**: `/library/book[2]`
-- **by values**: `/library/book[@id='matilda']`
+You can choose between 6 XPaths:
+- **incl. XMLNS**: `/lib:library/lib:book`
+- **by index**: `/lib:library/lib:book[2]`
+- **by values**: `/lib:library/lib:book[@id='matilda']`
 - **excl. XMLNS**: `/*[local-name()='library']/*[local-name()='book']`
+- **excl. XMLNS (XPath 2.0+)**: `/*:library/*:book`
+- **incl. XMLNS (XPath 3.0+)**: `/Q{http://example.com/library}library/Q{http://example.com/library}book`
+
+![Copy XPath](images/Commands/CopyXPath.png)
 
 ## Validation
 
