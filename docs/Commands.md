@@ -15,6 +15,7 @@ Right-clicking in an XML or grammar file editor shows an **XML** section in the 
 | [Surround with CDATA](Refactor.md#surround-with-cdata) | XML files | Wrap selection with CDATA |
 | [Surround with Ignore Formatting](Refactor.md#surround-with-ignore-formatting) | XML files | Wrap selection to preserve formatting |
 | [Minify XML Document](#minify-xml-document) | XML files | Remove unnecessary whitespace |
+| [Copy XPath](#copy-xpath) | XML files | Copy the XPath of the element or attribute at the cursor |
 | [Generate Grammar from XML](GenerateGrammarFromXML.md) | XML files (no grammar bound) | Generate a grammar and bind it |
 | [Generate XML from Grammar](GenerateXMLFromGrammar.md) | Grammar files (`.xsd`, `.dtd`, `.rng`, `.rnc`) | Generate an XML document |
 
@@ -63,6 +64,32 @@ The minification process:
 - Preserves whitespace in elements with `xml:space="preserve"` attribute
 - Preserves content in CDATA sections
 - Reduces multiple spaces between attributes to a single space
+
+## Copy XPath
+
+Copies the XPath of the element or attribute at the cursor to the clipboard.
+
+Available from:
+- Command palette: **XML: Copy XPath**
+- Editor context menu (on XML files)
+
+To copy an XPath:
+
+1. Right-click on an element or attribute in the editor and select **Copy XPath**.
+
+   ![Copy XPath context menu](images/Commands/CopyXPathContextMenu.png)
+
+2. A list opens at the top of the window with the available XPaths. Select one to copy it.
+
+   ![Copy XPath list](images/Commands/CopyXPath.png)
+
+You can choose between 6 XPaths:
+- **incl. XMLNS**: `/lib:library/lib:book`
+- **by index**: `/lib:library/lib:book[2]`
+- **by values**: `/lib:library/lib:book[@id='matilda']`
+- **excl. XMLNS**: `/*[local-name()='library']/*[local-name()='book']`
+- **excl. XMLNS (XPath 2.0+)**: `/*:library/*:book`
+- **incl. XMLNS (XPath 3.0+)**: `/Q{http://example.com/library}library/Q{http://example.com/library}book`
 
 ## Validation
 
